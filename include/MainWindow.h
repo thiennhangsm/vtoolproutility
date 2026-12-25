@@ -104,6 +104,7 @@ private:
     void DrawKillButton(Gdiplus::Graphics& g, const RECT& rc, bool hover);
     void DrawCopyButton(Gdiplus::Graphics& g, const RECT& rc, bool hover);
     void OnLButtonDown(int x, int y);
+    bool IsSerialLocked() const;
 
     HWND hwnd_ = nullptr;
     HWND hwndBtnStart_ = nullptr;
@@ -163,6 +164,7 @@ private:
     bool hideTweaks_[6] = {false, false, true, true, false, true};
     RECT serviceRowRects_[3]{};
     RECT hideOptRects_[6]{};
+    RECT bannerCopyRect_{};
 
     std::mutex procMutex_;
     HANDLE runningScript_ = nullptr;

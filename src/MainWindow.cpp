@@ -1098,13 +1098,14 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
             const int ox = rightX + col * (oColW + colGap);
             const int oy = optTop + row * (optRowH + rowGap);
             hideOptRects_[i] = RECT{ox, oy, ox + oColW, oy + optRowH};
-            const bool on = hideTweaks_[i];
+            const bool locked = IsSerialLocked();
+            const bool on = !locked && hideTweaks_[i];
             Gdiplus::Rect oR(ox, oy, oColW - 1, optRowH - 1);
-            FillRounded(g, oR, 8, on ? Theme::BannerOkBg() : Theme::CardBg());
+            FillRounded(g, oR, 8, locked ? Theme::BtnFace() : (on ? Theme::BannerOkBg() : Theme::CardBg()));
             StrokeRounded(g, oR, 8, on ? Theme::BannerOkBorder() : Theme::CardBorder());
             Gdiplus::SolidBrush oDot(Theme::ToGdi(on ? Theme::Green() : Theme::TextMuted()));
             g.FillEllipse(&oDot, ox + 10, oy + (optRowH - 7) / 2, 7, 7);
-            Gdiplus::SolidBrush oTxt(Theme::ToGdi(on ? Theme::BannerOkText() : Theme::TextSecondary()));
+            Gdiplus::SolidBrush oTxt(Theme::ToGdi(locked ? Theme::TextMuted() : (on ? Theme::BannerOkText() : Theme::TextSecondary())));
             g.DrawString(kHideOptTitles[i], -1, &fOpt,
                          Gdiplus::RectF((float)(ox + 22), (float)oy, (float)(oColW - 26), (float)optRowH), &fmtLeft,
                          &oTxt);
@@ -1144,6 +1145,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
         }
     }
 
+    bannerCopyRect_ = RECT{};
     if (bannerKind_ != BannerKind::None && !bannerText_.empty()) {
         COLORREF bBg = Theme::BannerInfoBg(), bBr = Theme::BannerInfoBorder(), bFg = Theme::BannerInfoText();
         if (bannerKind_ == BannerKind::Error) {
@@ -1158,10 +1160,26 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
         Gdiplus::Rect bRect(rX, bannerY, rW - 1, bannerH - 1);
         FillRounded(g, bRect, 8, bBg);
         StrokeRounded(g, bRect, 8, bBr);
+
+        const bool showCopyBtn = IsSerialLocked() && DisplayValue(valSerial_) != L"-";
+        const int copyBtnW = showCopyBtn ? 82 : 0;
+        const int textW = rW - 24 - (showCopyBtn ? (copyBtnW + 8) : 0);
         Gdiplus::SolidBrush bFgBrush(Theme::ToGdi(bFg));
         g.DrawString(bannerText_.c_str(), -1, &fSub,
-                     Gdiplus::RectF((float)(rX + 12), (float)bannerY, (float)(rW - 24), (float)bannerH), &fmtLeft,
-                     &bFgBrush);
+                     Gdiplus::RectF((float)(rX + 12), (float)bannerY, (float)std::max(40, textW), (float)bannerH),
+                     &fmtLeft, &bFgBrush);
+
+        if (showCopyBtn) {
+            const int cbX = rX + rW - 8 - copyBtnW;
+            const int cbY = bannerY + (bannerH - 22) / 2;
+            bannerCopyRect_ = RECT{cbX, cbY, cbX + copyBtnW, cbY + 22};
+            Gdiplus::Rect cbRect(cbX, cbY, copyBtnW, 22);
+            FillRounded(g, cbRect, 6, Theme::CardBg());
+            StrokeRounded(g, cbRect, 6, Theme::BannerErrBorder());
+            Gdiplus::Font fCopy(L"Segoe UI Semibold", 8.0f, Gdiplus::FontStyleBold);
+            g.DrawString(L"Copy SN", -1, &fCopy,
+                         Gdiplus::RectF((float)cbX, (float)cbY, (float)copyBtnW, 22.0f), &fmtCenter, &bFgBrush);
+        }
     }
 
     // 4. Bottom Copyright Bar
@@ -1377,10 +1395,12 @@ void MainWindow::RefreshBanner() {
         return;
     }
     if (deviceConnected_ && serialOutcome_.has_value() && !serialOk_) {
-        SetBanner(BannerKind::Error,
-                  serialOutcome_ == SerialCheckOutcome::NetworkError
-                      ? L"Serial check failed - check internet"
-                      : L"Serial not registered");
+        if (serialOutcome_ == SerialCheckOutcome::NetworkError) {
+            SetBanner(BannerKind::Error, L"Serial check failed - check internet");
+        } else {
+            SetBanner(BannerKind::Error,
+                      L"SN not registered: " + DisplayValue(valSerial_) + L"  \x2014  Copy SN to register");
+        }
         return;
     }
     if (deviceConnected_ && serialOutcome_.has_value() && serialOk_) {
@@ -1748,9 +1768,19 @@ void MainWindow::SetServiceMode(ServiceMode mode) {
     RedrawUi();
 }
 
+bool MainWindow::IsSerialLocked() const {
+    return deviceConnected_ && serialOutcome_.has_value() && !serialOk_ &&
+           serialOutcome_ != SerialCheckOutcome::NetworkError;
+}
+
 void MainWindow::OnLButtonDown(int x, int y) {
     if (busy_ || autosign::Manager::Instance().IsBusy()) return;
     POINT pt{x, y};
+    if (PtInRect(&bannerCopyRect_, pt)) {
+        CopySerialToClipboard();
+        return;
+    }
+    if (IsSerialLocked()) return;
     for (int i = 0; i < 3; ++i) {
         if (PtInRect(&serviceRowRects_[i], pt)) {
             SetServiceMode(static_cast<ServiceMode>(i));
