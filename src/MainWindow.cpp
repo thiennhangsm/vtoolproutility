@@ -611,14 +611,18 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             } else if (step2Done_ && step3Done_) {
                 lastErrorStatus_.clear();
                 statusIsError_ = false;
-                SetProgress(100, serviceMode_ == ServiceMode::HiddenMdm ? L"MDM Bypass completed!"
-                                                                        : L"Hidden Process completed!");
+                const std::wstring doneStatus =
+                    serviceMode_ == ServiceMode::HiddenMdm
+                        ? L"MDM Bypass completed!"
+                        : (serviceMode_ == ServiceMode::HiddenIos27 ? L"Hidden iOS 27+ completed!"
+                                                                    : L"Hidden iOS 18 - 26 completed!");
+                SetProgress(100, doneStatus.c_str());
             } else if (!lastErrorStatus_.empty()) {
                 SetProgress(step1Done_ ? 75 : 0, lastErrorStatus_.c_str());
             } else if (step1Done_) {
-                SetProgress(75, L"Click Start to finish");
+                SetProgress(75, L"Click Start Now to finish");
             } else {
-                SetProgress(0, L"Ready - click Start to retry");
+                SetProgress(0, L"Ready - click Start Now to retry");
             }
             RefreshBanner();
             TriggerDeviceRefreshAsync(true);
@@ -631,15 +635,30 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             LayoutUi();
             lastErrorStatus_.clear();
             statusIsError_ = false;
-            SetProgress(100, serviceMode_ == ServiceMode::HiddenMdm ? L"MDM Bypass completed!"
-                                                                    : L"Hidden Process completed!");
+            const std::wstring doneStatus =
+                serviceMode_ == ServiceMode::HiddenMdm
+                    ? L"MDM Bypass completed!"
+                    : (serviceMode_ == ServiceMode::HiddenIos27 ? L"Hidden iOS 27+ completed!"
+                                                                : L"Hidden iOS 18 - 26 completed!");
+            SetProgress(100, doneStatus.c_str());
             RefreshBanner();
             DeviceSnapshot snap = runSnap_.value_or(lastSnap_.value_or(DeviceSnapshot{}));
+            std::wstring dlgHeading;
+            std::wstring dlgBody;
             if (serviceMode_ == ServiceMode::HiddenMdm) {
                 TelegramNotify::NotifyMdmSuccess(snap);
+                dlgHeading = L"MDM Bypass Completed";
+                dlgBody = L"MDM profile bypassed successfully.\r\nKeep Wi-Fi OFF until Setup Assistant finishes.";
+            } else {
+                const std::wstring opts = lastCompletedSummary_.empty() ? SelectedHideSummary() : lastCompletedSummary_;
+                dlgHeading = (serviceMode_ == ServiceMode::HiddenIos27) ? L"Hidden iOS 27+ Completed"
+                                                                        : L"Hidden iOS 18 - 26 Completed";
+                dlgBody = (opts.empty() ? L"Configuration applied successfully."
+                                        : (L"Applied: " + opts + L".")) +
+                          std::wstring(L"\r\nDevice is restarting to apply changes.");
             }
             VToolDialog::ShowSuccessForm(hwnd_, snap.friendlyModelName, snap.productVersion,
-                                         WinUtil::Trim(snap.serialNumber), serviceMode_ != ServiceMode::HiddenMdm);
+                                         WinUtil::Trim(snap.serialNumber), dlgHeading, dlgBody);
             return 0;
         }
         case WM_APP_STATUS_ERROR: {
@@ -659,11 +678,13 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 if (snap->stage == autosign::SignStage::Done) {
                     lastErrorStatus_.clear();
                     statusIsError_ = false;
-                    ApplyProgressUi(100, L"App installed! Trust profile in Settings, open app, then Start", true);
+                    appInstallDone_ = true;
+                    ApplyProgressUi(100, L"VTool USB app installed! Trust profile, open app, then Start Now", true);
                     RefreshBanner();
                     RefreshActionButtons();
                     LayoutUi();
                 } else if (snap->stage == autosign::SignStage::Error) {
+                    appInstallDone_ = false;
                     lastErrorStatus_ = snap->error_detail.empty() ? snap->title : snap->error_detail;
                     statusText_ = lastErrorStatus_;
                     statusIsError_ = true;
@@ -1475,27 +1496,41 @@ void MainWindow::RefreshBanner() {
         return;
     }
     if (autosign::Manager::Instance().IsBusy()) {
-        SetBanner(BannerKind::Info, L"Installing companion app - keep USB connected, do not unplug");
+        SetBanner(BannerKind::Info, L"Installing VTool USB companion app \x2014 keep USB connected, do not unplug");
         return;
     }
     if (busy_) {
+        const std::wstring opts = SelectedHideSummary();
         if (serviceMode_ == ServiceMode::HiddenIos18_26) {
-            SetBanner(BannerKind::Info, L"Hidden iOS 18 - 26 in progress - keep USB connected, do not unplug");
+            SetBanner(BannerKind::Info,
+                      opts.empty() ? L"Applying Hidden iOS 18 - 26 \x2014 keep USB connected"
+                                   : L"Applying (" + opts + L") \x2014 keep USB connected");
         } else if (serviceMode_ == ServiceMode::HiddenIos27) {
-            SetBanner(BannerKind::Info, L"Hidden iOS 27+ in progress - keep USB & app open, do not unplug");
+            SetBanner(BannerKind::Info,
+                      opts.empty() ? L"Syncing Hidden iOS 27+ \x2014 keep USB & VTool USB app open"
+                                   : L"Syncing (" + opts + L") \x2014 keep USB & VTool USB app open");
         } else {
-            SetBanner(BannerKind::Info, L"MDM Bypass in progress - keep USB connected, do not unplug");
+            SetBanner(BannerKind::Info, L"Bypassing MDM profile \x2014 keep USB connected, do not unplug");
         }
         return;
     }
     if (step2Done_ && step3Done_) {
+        const std::wstring doneOpts = lastCompletedSummary_.empty() ? SelectedHideSummary() : lastCompletedSummary_;
         if (serviceMode_ == ServiceMode::HiddenIos18_26) {
-            SetBanner(BannerKind::Success, L"Hidden iOS 18 - 26 completed successfully!");
+            SetBanner(BannerKind::Success,
+                      doneOpts.empty() ? L"Hidden iOS 18 - 26 completed \x2014 device restarting"
+                                       : L"Applied (" + doneOpts + L") \x2014 iOS 18 - 26 completed!");
         } else if (serviceMode_ == ServiceMode::HiddenIos27) {
-            SetBanner(BannerKind::Success, L"Hidden iOS 27+ completed successfully!");
+            SetBanner(BannerKind::Success,
+                      doneOpts.empty() ? L"Hidden iOS 27+ completed \x2014 device restarting"
+                                       : L"Applied (" + doneOpts + L") \x2014 iOS 27+ completed!");
         } else {
-            SetBanner(BannerKind::Success, L"MDM Bypass completed successfully!");
+            SetBanner(BannerKind::Success, L"MDM Bypass completed \x2014 keep Wi-Fi OFF until Setup Assistant finishes");
         }
+        return;
+    }
+    if (appInstallDone_ && serviceMode_ == ServiceMode::HiddenIos27) {
+        SetBanner(BannerKind::Success, L"VTool USB app installed \x2014 Trust profile, open app, then click Start Now");
         return;
     }
     if (!updateBanner_.empty()) {
@@ -1512,7 +1547,13 @@ void MainWindow::RefreshBanner() {
         return;
     }
     if (deviceConnected_ && serialOutcome_.has_value() && serialOk_) {
-        SetBanner(BannerKind::Success, L"Serial authorized - ready to start");
+        if (serviceMode_ == ServiceMode::HiddenIos18_26) {
+            SetBanner(BannerKind::Success, L"Serial authorized \x2014 Ready for Hidden iOS 18 - 26 (Direct USB)");
+        } else if (serviceMode_ == ServiceMode::HiddenIos27) {
+            SetBanner(BannerKind::Success, L"Serial authorized \x2014 Install & open VTool USB app, then click Start Now");
+        } else {
+            SetBanner(BannerKind::Success, L"Serial authorized \x2014 Ready to bypass MDM profile via USB");
+        }
         return;
     }
     SetBanner(BannerKind::None, L"");
@@ -1858,20 +1899,36 @@ uint32_t MainWindow::SelectedHideMask() const {
     return mask;
 }
 
+std::wstring MainWindow::SelectedHideSummary() const {
+    std::wstring out;
+    for (int i = 0; i < 6; ++i) {
+        if (hideTweaks_[i]) {
+            if (!out.empty()) out += L", ";
+            out += kHideOptTitles[i];
+        }
+    }
+    return out;
+}
+
 void MainWindow::SetServiceMode(ServiceMode mode) {
     if (busy_ || autosign::Manager::Instance().IsBusy()) return;
     serviceMode_ = mode;
     lastErrorStatus_.clear();
+    lastCompletedSummary_.clear();
+    step1Done_ = false;
+    step2Done_ = false;
+    step3Done_ = false;
+    appInstallDone_ = false;
     statusIsError_ = false;
     btnText_ = L"Start Now";
     if (mode == ServiceMode::HiddenIos18_26) {
-        SetProgress(0, L"Hidden iOS 18 - 26 ready (no app needed)");
+        SetProgress(0, L"Hidden iOS 18 - 26 ready \x2014 Direct USB (no app needed)");
     } else if (mode == ServiceMode::HiddenIos27) {
-        SetProgress(0, L"Hidden iOS 27+ ready - Install App, Trust, then Start");
+        SetProgress(0, L"Hidden iOS 27+ ready \x2014 Install App, Trust, then Start Now");
     } else {
-        SetProgress(0, deviceConnected_ ? L"MDM Bypass ready" : L"Waiting for device...");
+        SetProgress(0, deviceConnected_ ? L"Hidden MDM ready \x2014 Click Start Now" : L"Waiting for device...");
     }
-    LayoutUi();
+    RefreshBanner();
     RefreshActionButtons();
     LayoutUi();
 }
@@ -2071,7 +2128,9 @@ void MainWindow::RunStartHidden() {
     if (ok) {
         step2Done_ = true;
         step3Done_ = true;
-        SetProgress(100, L"Hidden Process completed!");
+        lastCompletedSummary_ = SelectedHideSummary();
+        SetProgress(100, serviceMode_ == ServiceMode::HiddenIos27 ? L"Hidden iOS 27+ completed!"
+                                                                  : L"Hidden iOS 18 - 26 completed!");
         notify::JobNotifyInfo ninfo;
         ninfo.device_name = dev.device_name;
         ninfo.product_type = dev.product_type;

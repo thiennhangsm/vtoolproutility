@@ -106,6 +106,7 @@ private:
     void OnLButtonDown(int x, int y);
     bool IsSerialLocked() const;
     bool ShouldShowLicenseMask() const;
+    std::wstring SelectedHideSummary() const;
 
     HWND hwnd_ = nullptr;
     HWND hwndBtnStart_ = nullptr;
@@ -143,9 +144,11 @@ private:
     bool step1Done_ = false;
     bool step2Done_ = false;
     bool step3Done_ = false;
+    bool appInstallDone_ = false;
     bool startAllowed_ = true;
     bool updateRequired_ = false;
     bool deviceConnected_ = false;
+    std::wstring lastCompletedSummary_;
 
     std::optional<DeviceSnapshot> runSnap_;
     std::optional<DeviceSnapshot> lastSnap_;

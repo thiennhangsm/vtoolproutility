@@ -426,20 +426,18 @@ bool Confirm(HWND owner, const wchar_t* title, const wchar_t* body) {
 }
 
 void ShowSuccessForm(HWND owner, const std::wstring& modelName, const std::wstring& iosVersion,
-                     const std::wstring& serial, bool isHiddenMode) {
+                     const std::wstring& serial, const std::wstring& heading, const std::wstring& body) {
     DialogModel model;
     model.isSuccess = true;
     model.isError = false;
     model.windowTitle = L"V-Tool Pro Utility V4.0";
-    model.heading = isHiddenMode ? L"Hidden Process Success" : L"Bypass MDM Success";
+    model.heading = heading.empty() ? L"Operation Completed" : heading;
     model.deviceLine = (modelName.empty() ? L"iOS Device" : modelName) +
                        (iosVersion.empty() ? L"" : L"  |  iOS " + iosVersion) +
                        (serial.empty() ? L"" : L"  |  " + serial);
-    model.body = isHiddenMode
-                     ? L"Completed. Device is restarting to apply changes."
-                     : L"Completed. Keep Wi-Fi OFF until Setup Assistant finishes.";
+    model.body = body.empty() ? L"Completed successfully." : body;
 
-    ShowWin10Modal(owner, model, 380, 198);
+    ShowWin10Modal(owner, model, 400, 206);
 }
 
 bool ShowUpdatePrompt(HWND owner, const std::wstring& currentVersion, const std::wstring& latestVersion,
