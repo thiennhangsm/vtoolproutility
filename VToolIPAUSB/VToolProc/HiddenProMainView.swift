@@ -78,6 +78,11 @@ final class UsbReceiverManager: ObservableObject {
         } else {
             self.serial = saved
         }
+        if !self.serial.isEmpty && VToolRegistrationCache.isAuthorized(deviceId: self.serial) {
+            self.isAuthorized = true
+            self.deviceInfoSubtitle = "Activated"
+            self.bannerText = "USB Connected • Waiting for PC command"
+        }
         hd_set_logger { _ in }
     }
 
@@ -184,6 +189,7 @@ final class UsbReceiverManager: ObservableObject {
     }
 
     func verifySerial() {
+        guard !isBusy else { return }
         let sn = normalizedSerial(serial)
         guard sn.count >= 6 && sn.count <= 32 else {
             isAuthorized = false

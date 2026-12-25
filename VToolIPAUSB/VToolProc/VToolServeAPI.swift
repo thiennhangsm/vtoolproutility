@@ -18,9 +18,9 @@ enum VToolRegistrationCache {
 enum VToolServeAPI {
     private static let registrationSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 25
-        config.timeoutIntervalForResource = 30
-        config.waitsForConnectivity = true
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 15
+        config.waitsForConnectivity = false
         config.allowsCellularAccess = true
         return URLSession(configuration: config)
     }()
@@ -49,8 +49,10 @@ enum VToolServeAPI {
         ]
         guard let url = components.url else { return .networkError("bad URL") }
 
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
         request.httpMethod = "GET"
+        request.setValue("V-Tool Pro Windows", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         FlowTrace.mark("serveme-fetch-start")
         FlowTrace.log("GET \(url.absoluteString)")
 
@@ -131,45 +133,50 @@ enum VToolServeAPI {
 
     static func parseLicenseBody(_ body: String) -> RegistrationOutcome {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .notAuthorized(raw: "(empty)") }
         let low = trimmed.lowercased()
-        if low.contains("<html")
-            || low.contains("unregistered")
-            || low.contains("invalid")
-            || low.contains("error")
-            || low.contains("not ")
-            || low == "false"
-            || low == "no"
-            || low == "0"
-            || low == "null" {
+        if low.contains("<html") {
+            return .notAuthorized(raw: "HTML response")
+        }
+        // Match EXE SerialAuth::IsAuthorized: parse JSON first before substring checks
+        if trimmed.hasPrefix("{"),
+           let data = trimmed.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if (json["expired"] as? Bool) == true || (json["blocked"] as? Bool) == true {
+                return .notAuthorized(raw: trimmed)
+            }
+            for key in ["registered", "authorized"] {
+                if let b = json[key] as? Bool { return b ? .authorized : .notAuthorized(raw: trimmed) }
+                if let i = json[key] as? Int { return i != 0 ? .authorized : .notAuthorized(raw: trimmed) }
+                if let s = json[key] as? String {
+                    let v = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    if ["1", "true", "yes", "ok", "authorized", "registered"].contains(v) { return .authorized }
+                    return .notAuthorized(raw: trimmed)
+                }
+            }
+            if let status = (json["status"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+                if ["ok", "registered", "authorized", "valid", "active"].contains(status) { return .authorized }
+                return .notAuthorized(raw: trimmed)
+            }
+            if let b = json["ok"] as? Bool { return b ? .authorized : .notAuthorized(raw: trimmed) }
+            if let i = json["ok"] as? Int { return i != 0 ? .authorized : .notAuthorized(raw: trimmed) }
+            return .notAuthorized(raw: trimmed)
+        }
+        if low.contains("not_authorized") || low.contains("not authorized")
+            || low.contains("not_registered") || low.contains("not registered")
+            || low.contains("unregistered") || low.contains("unauthorized")
+            || low.contains("invalid") || low.contains("error")
+            || low.contains("denied") || low.contains("blocked") || low.contains("expired")
+            || low == "false" || low == "no" || low == "0" || low == "null" {
             return .notAuthorized(raw: trimmed)
         }
         let validLiterals: Set<String> = [
             "ok", "registered", "already registered", "authorized", "valid", "active", "true", "1"
         ]
-        if validLiterals.contains(low) {
+        if validLiterals.contains(low) || low.contains("authorized") {
             return .authorized
         }
-        if let data = trimmed.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if (json["expired"] as? Bool) == true || (json["blocked"] as? Bool) == true {
-                return .notAuthorized(raw: trimmed)
-            }
-            let boolKeys = ["registered", "authorized", "ok"]
-            for key in boolKeys {
-                if let b = json[key] as? Bool { return b ? .authorized : .notAuthorized(raw: trimmed) }
-                if let i = json[key] as? Int { return i != 0 ? .authorized : .notAuthorized(raw: trimmed) }
-                if let s = json[key] as? String {
-                    let v = s.lowercased()
-                    if ["1", "true", "yes", "ok", "authorized", "registered"].contains(v) { return .authorized }
-                    return .notAuthorized(raw: trimmed)
-                }
-            }
-            if let status = (json["status"] as? String)?.lowercased(),
-               ["ok", "registered", "authorized", "valid", "active"].contains(status) {
-                return .authorized
-            }
-        }
-        return .notAuthorized(raw: trimmed.isEmpty ? "(empty)" : trimmed)
+        return .notAuthorized(raw: trimmed)
     }
 
     private static func telegramDeviceLines(model: String, buildStamp: String) -> String {
