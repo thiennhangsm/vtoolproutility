@@ -391,6 +391,16 @@ void MainWindow::LayoutUi() {
     const int listW = rightW - phoneAreaW - 28;
     const int rowH = (devCardH - 18) / 6;
     const int serialRowY = devCardY + 9 + 3 * rowH;
+    if (ShouldShowLicenseMask()) {
+        if (hwndCopySerial_) ShowWindow(hwndCopySerial_, SW_HIDE);
+        if (hwndBtnInstallApp_) ShowWindow(hwndBtnInstallApp_, SW_HIDE);
+        if (hwndBtnStart_) ShowWindow(hwndBtnStart_, SW_HIDE);
+        if (hwndBtnKill_) ShowWindow(hwndBtnKill_, SW_HIDE);
+        RedrawUi();
+        return;
+    }
+
+    ShowWindow(hwndCopySerial_, SW_SHOW);
     SetWindowPos(hwndCopySerial_, nullptr, listX + listW - 22, serialRowY + (rowH - 22) / 2, 22, 22, SWP_NOZORDER);
 
     // Bottom action buttons in right workspace
@@ -402,10 +412,10 @@ void MainWindow::LayoutUi() {
         const int installW = std::min(148, availBtnW / 2);
         SetWindowPos(hwndBtnInstallApp_, nullptr, rightX, btnY, installW, btnH, SWP_NOZORDER | SWP_SHOWWINDOW);
         SetWindowPos(hwndBtnStart_, nullptr, rightX + installW + gap, btnY, availBtnW - installW - gap, btnH,
-                     SWP_NOZORDER);
+                     SWP_NOZORDER | SWP_SHOWWINDOW);
     } else {
         ShowWindow(hwndBtnInstallApp_, SW_HIDE);
-        SetWindowPos(hwndBtnStart_, nullptr, rightX, btnY, availBtnW, btnH, SWP_NOZORDER);
+        SetWindowPos(hwndBtnStart_, nullptr, rightX, btnY, availBtnW, btnH, SWP_NOZORDER | SWP_SHOWWINDOW);
     }
     if (showCancel) {
         SetWindowPos(hwndBtnKill_, nullptr, rightX + availBtnW + gap, btnY, cancelW, btnH,
@@ -536,7 +546,7 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             if (lastSnap_) RefreshSerialRow(*lastSnap_);
             RefreshBanner();
             RefreshActionButtons();
-            RedrawUi();
+            LayoutUi();
             return 0;
         case WM_APP_UI_DEVICE: {
             auto* payload = reinterpret_cast<DeviceSnapPayload*>(lp);
@@ -1182,6 +1192,104 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
         }
     }
 
+    // 3b. License Gate Overlay Mask (covers main workspace until SN is verified)
+    maskCopyRect_ = RECT{};
+    maskCheckRect_ = RECT{};
+    if (ShouldShowLicenseMask()) {
+        Gdiplus::SolidBrush veilBr(Gdiplus::Color(235, 241, 245, 249));
+        g.FillRectangle(&veilBr, 0, 0, w, bodyH);
+
+        const int cardW = std::min(440, w - 48);
+        const int cardH = 266;
+        const int cardX = (w - cardW) / 2;
+        const int cardY = std::max(16, (bodyH - cardH) / 2);
+        Gdiplus::Rect gateR(cardX, cardY, cardW, cardH);
+        FillRounded(g, gateR, 16, Theme::CardBg());
+        StrokeRounded(g, gateR, 16, Theme::CardBorder());
+
+        DrawAnimatedLogo(g, (float)(cardX + 20), (float)(cardY + 14), 0.62f);
+
+        const bool isChecking = deviceConnected_ && (serialChecking_.load() || !serialOutcome_.has_value());
+        const bool isNetErr = deviceConnected_ && serialOutcome_ == SerialCheckOutcome::NetworkError;
+        const COLORREF pillFg = !deviceConnected_ ? Theme::Blue()
+                              : isChecking        ? Theme::Amber()
+                                                  : Theme::Rose();
+        const COLORREF pillBg = !deviceConnected_ ? Theme::BannerInfoBg()
+                              : isChecking        ? Theme::BadgePendingBg()
+                                                  : Theme::BannerErrBg();
+        const wchar_t* pillTxt = !deviceConnected_ ? L"WAITING USB"
+                               : isChecking        ? L"CHECKING..."
+                               : isNetErr          ? L"OFFLINE"
+                                                   : L"UNREGISTERED";
+        const int pW = 104, pH = 24;
+        const int pX = cardX + cardW - 20 - pW;
+        const int pY = cardY + 20;
+        FillRounded(g, Gdiplus::Rect(pX, pY, pW, pH), 12, pillBg);
+        Gdiplus::SolidBrush pFgBr(Theme::ToGdi(pillFg));
+        Gdiplus::Font fGatePill(L"Segoe UI Semibold", 8.0f, Gdiplus::FontStyleBold);
+        g.DrawString(pillTxt, -1, &fGatePill, Gdiplus::RectF((float)pX, (float)pY, (float)pW, (float)pH), &fmtCenter,
+                     &pFgBr);
+
+        g.DrawLine(&sepPen, cardX + 20, cardY + 62, cardX + cardW - 20, cardY + 62);
+
+        const std::wstring devSummary =
+            deviceConnected_ ? (valModel_ + L"  \x2022  iOS " + valIos_) : L"No iPhone / iPad Connected";
+        g.DrawString(devSummary.c_str(), -1, &fRowVal,
+                     Gdiplus::RectF((float)(cardX + 20), (float)(cardY + 72), (float)(cardW - 40), 22.0f), &fmtCenter,
+                     &bPrimary);
+
+        const std::wstring gateMsg =
+            !deviceConnected_ ? L"Connect your device via USB and tap Trust to verify Serial."
+            : isChecking      ? L"Verifying device Serial license with server..."
+            : isNetErr        ? L"Could not reach license server. Check internet and retry."
+                              : L"Serial is not registered. Copy Serial and register to unlock.";
+        Gdiplus::SolidBrush msgBr(Theme::ToGdi((!deviceConnected_ || isChecking) ? Theme::TextSecondary() : Theme::BannerErrText()));
+        g.DrawString(gateMsg.c_str(), -1, &fSub,
+                     Gdiplus::RectF((float)(cardX + 24), (float)(cardY + 96), (float)(cardW - 48), 24.0f), &fmtCenter,
+                     &msgBr);
+
+        // Serial Box
+        const int snBoxX = cardX + 28;
+        const int snBoxY = cardY + 132;
+        const int snBoxW = cardW - 56;
+        const int snBoxH = 44;
+        FillRounded(g, Gdiplus::Rect(snBoxX, snBoxY, snBoxW, snBoxH), 10, Theme::CardBgLight());
+        StrokeRounded(g, Gdiplus::Rect(snBoxX, snBoxY, snBoxW, snBoxH), 10, Theme::CardBorder());
+        Gdiplus::Font fSnMono(L"Consolas", 13.0f, Gdiplus::FontStyleBold);
+        const std::wstring snShow = deviceConnected_ ? DisplayValue(valSerial_) : L"---- ---- ----";
+        g.DrawString(snShow.c_str(), -1, &fSnMono,
+                     Gdiplus::RectF((float)snBoxX, (float)snBoxY, (float)snBoxW, (float)snBoxH), &fmtCenter,
+                     &bPrimary);
+
+        // Action buttons on mask
+        if (deviceConnected_ && DisplayValue(valSerial_) != L"-") {
+            const int bGap = 12;
+            const int bW = (snBoxW - bGap) / 2;
+            const int bH = 40;
+            const int bY = cardY + 196;
+
+            // Copy SN button
+            maskCopyRect_ = RECT{snBoxX, bY, snBoxX + bW, bY + bH};
+            const bool justCopied = std::chrono::steady_clock::now() < maskCopiedUntil_;
+            FillRounded(g, Gdiplus::Rect(snBoxX, bY, bW, bH), 10,
+                        justCopied ? Theme::BannerOkBg() : Theme::CardBgLight());
+            StrokeRounded(g, Gdiplus::Rect(snBoxX, bY, bW, bH), 10,
+                          justCopied ? Theme::BannerOkBorder() : Theme::CardBorder());
+            Gdiplus::SolidBrush cTxtBr(Theme::ToGdi(justCopied ? Theme::BannerOkText() : Theme::TextPrimary()));
+            g.DrawString(justCopied ? L"Copied SN!" : L"Copy SN", -1, &fRowVal,
+                         Gdiplus::RectF((float)snBoxX, (float)bY, (float)bW, (float)bH), &fmtCenter, &cTxtBr);
+
+            // Check Again button
+            const int ckX = snBoxX + bW + bGap;
+            maskCheckRect_ = RECT{ckX, bY, ckX + bW, bY + bH};
+            FillRoundedGradient(g, Gdiplus::Rect(ckX, bY, bW, bH), 10, Gdiplus::Color(255, 37, 99, 235),
+                                Gdiplus::Color(255, 29, 78, 216));
+            Gdiplus::SolidBrush wBr(Gdiplus::Color(255, 255, 255, 255));
+            g.DrawString(isChecking ? L"Checking..." : L"Check Again", -1, &fRowVal,
+                         Gdiplus::RectF((float)ckX, (float)bY, (float)bW, (float)bH), &fmtCenter, &wBr);
+        }
+    }
+
     // 4. Bottom Copyright Bar
     const int barTop = bodyH;
     Gdiplus::SolidBrush barBrush(Theme::ToGdi(Theme::BottomBarBg()));
@@ -1420,7 +1528,7 @@ void MainWindow::SetDeviceConnectedState(bool connected) {
         barLeftText_ = L"Device Disconnected";
     }
     RefreshActionButtons();
-    RedrawUi();
+    LayoutUi();
 }
 
 void MainWindow::RefreshActionButtons() {
@@ -1439,7 +1547,7 @@ void MainWindow::RefreshActionButtons() {
 
 void MainWindow::UpdateStepperVisuals() {
     RefreshActionButtons();
-    RedrawUi();
+    LayoutUi();
 }
 
 void MainWindow::SetStartButtonEnabled(bool enabled) {
@@ -1765,7 +1873,11 @@ void MainWindow::SetServiceMode(ServiceMode mode) {
     }
     LayoutUi();
     RefreshActionButtons();
-    RedrawUi();
+    LayoutUi();
+}
+
+bool MainWindow::ShouldShowLicenseMask() const {
+    return !busy_.load() && !autosign::Manager::Instance().IsBusy() && (!deviceConnected_ || !serialOk_);
 }
 
 bool MainWindow::IsSerialLocked() const {
@@ -1776,6 +1888,25 @@ bool MainWindow::IsSerialLocked() const {
 void MainWindow::OnLButtonDown(int x, int y) {
     if (busy_ || autosign::Manager::Instance().IsBusy()) return;
     POINT pt{x, y};
+    if (ShouldShowLicenseMask()) {
+        if (PtInRect(&maskCopyRect_, pt)) {
+            CopySerialToClipboard();
+            maskCopiedUntil_ = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            RedrawUi();
+            return;
+        }
+        if (PtInRect(&maskCheckRect_, pt) && lastSnap_ && lastSnap_->connected && !serialChecking_.load()) {
+            const std::wstring sn = WinUtil::Trim(lastSnap_->serialNumber);
+            if (!sn.empty()) {
+                lastSerialCheck_ = {};
+                serialOutcome_.reset();
+                TriggerSerialCheckAsync(sn);
+                RedrawUi();
+            }
+            return;
+        }
+        return;
+    }
     if (PtInRect(&bannerCopyRect_, pt)) {
         CopySerialToClipboard();
         return;

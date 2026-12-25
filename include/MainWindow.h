@@ -105,6 +105,7 @@ private:
     void DrawCopyButton(Gdiplus::Graphics& g, const RECT& rc, bool hover);
     void OnLButtonDown(int x, int y);
     bool IsSerialLocked() const;
+    bool ShouldShowLicenseMask() const;
 
     HWND hwnd_ = nullptr;
     HWND hwndBtnStart_ = nullptr;
@@ -165,6 +166,9 @@ private:
     RECT serviceRowRects_[3]{};
     RECT hideOptRects_[6]{};
     RECT bannerCopyRect_{};
+    RECT maskCopyRect_{};
+    RECT maskCheckRect_{};
+    std::chrono::steady_clock::time_point maskCopiedUntil_{};
 
     std::mutex procMutex_;
     HANDLE runningScript_ = nullptr;
