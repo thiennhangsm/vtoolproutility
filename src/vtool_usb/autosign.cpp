@@ -1685,6 +1685,13 @@ void Manager::StartAutoInstall(const std::string& udid, const std::string& seria
         };
 
         auto acquireIpaPath = [&](std::wstring& out_tmp_dir, std::wstring& out_ipa) {
+            std::wstring cachedIpa;
+            if (AutoUpdater::SyncIpaCache(cachedIpa, [&](const std::wstring& m) { Log(ng::w_to_utf8(m)); }) &&
+                !cachedIpa.empty() && GetFileAttributesW(cachedIpa.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                out_ipa = cachedIpa;
+                Log("[AUTO SIGN] Using latest synced VToolProUsbExe.ipa (package=5).");
+                return;
+            }
             wchar_t exeBuf[MAX_PATH] = {};
             GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
             std::wstring exeDir(exeBuf);
@@ -1702,13 +1709,6 @@ void Manager::StartAutoInstall(const std::string& udid, const std::string& seria
                     Log("[AUTO SIGN] Using local IPA beside EXE.");
                     return;
                 }
-            }
-            std::wstring cachedIpa;
-            if (AutoUpdater::SyncIpaCache(cachedIpa, [&](const std::wstring& m) { Log(ng::w_to_utf8(m)); }) &&
-                !cachedIpa.empty() && GetFileAttributesW(cachedIpa.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                out_ipa = cachedIpa;
-                Log("[AUTO SIGN] Using latest synced IPA from server.");
-                return;
             }
             Log("[AUTO SIGN] Downloading V-Tool Hidden Pro.ipa from server...");
             SetStage(SignStage::SigningIpa, 25, L"Downloading App Package", L"Fetching V-Tool Hidden Pro package...");

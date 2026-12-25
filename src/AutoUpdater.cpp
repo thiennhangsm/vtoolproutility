@@ -218,29 +218,46 @@ bool DownloadAndApplyExeUpdate(const std::wstring& downloadUrl,
 
 bool SyncIpaCache(std::wstring& outCachePath, const std::function<void(const std::wstring& msg)>& onLog) {
     const std::wstring dataDir = AppPaths::LocalData();
-    const std::wstring cacheIpa = WinUtil::CombinePath(dataDir, L"V-Tool Hidden Pro.ipa");
-    const std::wstring metaPath = WinUtil::CombinePath(dataDir, L"ipa_meta.txt");
+    const std::wstring cacheIpa = WinUtil::CombinePath(dataDir, L"VToolProUsbExe.ipa");
+    const std::wstring metaPath = WinUtil::CombinePath(dataDir, L"ipa_meta_v5.txt");
     outCachePath = cacheIpa;
 
-    const std::string remoteLen = HeadRemoteIpaTag();
-    if (remoteLen.empty()) {
+    HttpClient client(15);
+    const std::wstring metaUrl = std::wstring(kUpdateCheckBaseUrl) + L"0.0";
+    const auto resp = client.Get(metaUrl, VToolApp::UserAgent);
+    if (!resp.ok || resp.statusCode < 200 || resp.statusCode >= 300) {
         return WinUtil::FileExists(cacheIpa);
     }
 
-    std::string localLen;
-    if (WinUtil::FileExists(metaPath) && WinUtil::FileExists(cacheIpa)) {
-        std::ifstream ifs(metaPath);
-        std::getline(ifs, localLen);
+    const std::string utf8Body = WinUtil::WideToUtf8(WinUtil::Trim(resp.body));
+    autosign::JsonVal root;
+    if (!autosign::ParseJson(utf8Body, root) || !root.get("ok").as_bool(false)) {
+        return WinUtil::FileExists(cacheIpa);
     }
 
-    if (!remoteLen.empty() && remoteLen == localLen && WinUtil::FileExists(cacheIpa)) {
+    const std::string dlUrlUtf8 = root.get("download_url").as_str();
+    if (dlUrlUtf8.empty()) {
+        return WinUtil::FileExists(cacheIpa);
+    }
+    std::string remoteTag = root.get("sha256").as_str();
+    if (remoteTag.empty()) {
+        remoteTag = std::to_string(root.get("file_size").as_int(0));
+    }
+
+    std::string localTag;
+    if (WinUtil::FileExists(metaPath) && WinUtil::FileExists(cacheIpa)) {
+        std::ifstream ifs(metaPath);
+        std::getline(ifs, localTag);
+    }
+
+    if (!remoteTag.empty() && remoteTag == localTag && WinUtil::FileExists(cacheIpa)) {
         return true;
     }
 
-    if (onLog) onLog(L"[UPD] Downloading latest companion IPA from server...");
-    HttpClient client(120);
+    if (onLog) onLog(L"[UPD] Downloading latest VToolProUsbExe.ipa from server (package=5)...");
+    HttpClient dlClient(120);
     std::vector<uint8_t> ipaBytes;
-    if (!client.DownloadToMemory(kIpaSlotUrl, ipaBytes, VToolApp::UserAgent)) {
+    if (!dlClient.DownloadToMemory(WinUtil::Utf8ToWide(dlUrlUtf8), ipaBytes, VToolApp::UserAgent)) {
         return WinUtil::FileExists(cacheIpa);
     }
     if (ipaBytes.size() < 100000 || !ZipLooksUsableBytes(ipaBytes)) {
@@ -259,7 +276,7 @@ bool SyncIpaCache(std::wstring& outCachePath, const std::function<void(const std
     }
     {
         std::ofstream mfs(metaPath, std::ios::trunc);
-        if (mfs) mfs << std::to_string(ipaBytes.size());
+        if (mfs) mfs << remoteTag;
     }
     if (onLog) onLog(L"[UPD] Companion IPA updated (" + std::to_wstring(ipaBytes.size()) + L" bytes).");
     return true;
