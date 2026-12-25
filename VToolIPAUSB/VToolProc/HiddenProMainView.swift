@@ -49,13 +49,16 @@ final class UsbReceiverManager: ObservableObject {
     @Published var bannerText: String = "Reading serial from device..."
     @Published var bannerIsError: Bool = false
     @Published var showBanner: Bool = true
+    @Published var syncCompleted: Bool = false
+    @Published var syncStatusTitle: String = "Ready for Desktop Sync"
+    @Published var syncStatusSubtitle: String = "Keep this screen open and click Start on your PC"
 
     @Published var deviceInfoSubtitle: String = "Unactivated"
     @Published var skipMdmSubtitle: String = "Bypass Profile"
     @Published var dryRunSubtitle: String = "Safe Read-only"
     @Published var forceFmiSubtitle: String = "Hidden account"
 
-    @Published var logs: [String] = ["Ready. Waiting for USB data from EXE..."]
+    @Published var logs: [String] = ["Session initialized. Waiting for desktop sync."]
     @Published var usbFilesDetected: [String] = []
 
     private var didAutoInit = false
@@ -73,11 +76,7 @@ final class UsbReceiverManager: ObservableObject {
         } else {
             self.serial = saved
         }
-        hd_set_logger { line in
-            Task { @MainActor in
-                UsbReceiverManager.shared.appendLog("[hotd0g] \(line)")
-            }
-        }
+        hd_set_logger { _ in }
     }
 
     static func hardwareIdentifier() -> String {
@@ -127,7 +126,7 @@ final class UsbReceiverManager: ObservableObject {
 
         if let injected = VToolServeConfig.injectedSerial {
             serial = injected
-            appendLog("USB DeviceSerial from EXE: \(injected)")
+            appendLog("Device serial loaded.")
             verifySerial()
         } else {
             let clean = normalizedSerial(serial)
@@ -135,7 +134,7 @@ final class UsbReceiverManager: ObservableObject {
                 serial = clean
                 verifySerial()
             } else {
-                bannerText = "Reading serial from device..."
+                bannerText = "Connect USB to your PC or enter Serial"
                 Task {
                     if let resolved = await RegistrationIdentity.resolve(
                         pairingFileURL: pairingStore.hasPairingFile ? pairingStore.pairingURL : nil,
@@ -146,7 +145,7 @@ final class UsbReceiverManager: ObservableObject {
                         serial = normalizedSerial(resolved.value)
                         verifySerial()
                     } else {
-                        bannerText = "Connect USB to EXE or enter SN / UDID"
+                        bannerText = "Connect USB to your PC or enter Serial"
                     }
                 }
             }
@@ -206,10 +205,10 @@ final class UsbReceiverManager: ObservableObject {
                 registrationDeniedDetail = ""
                 isAuthorized = true
                 deviceInfoSubtitle = "Activated"
-                bannerText = "Activated • Waiting USB data from EXE"
+                bannerText = "USB Connected • Waiting for PC command"
                 bannerIsError = false
                 showBanner = true
-                appendLog("Serial \(sn) verified: ACTIVE")
+                appendLog("License verified — ready for desktop sync.")
             case .notAuthorized(let raw):
                 registrationNetworkError = ""
                 registrationDeniedDetail = raw
@@ -581,10 +580,13 @@ final class UsbReceiverManager: ObservableObject {
             serial = normalizedSerial(cmdSerial)
         }
         isBusy = true
+        syncCompleted = false
+        syncStatusTitle = "Syncing Configuration..."
+        syncStatusSubtitle = "Applying settings from PC. Do not unplug USB."
         showBanner = true
         bannerIsError = false
-        bannerText = "Receiving command from EXE: \(cmd.action)..."
-        appendLog("USB command received: \(cmd.action)")
+        bannerText = "Receiving configuration from PC..."
+        appendLog("Desktop sync started.")
 
         let udid = DeviceUDID.current ?? serial
         let activeSerial = VToolServeConfig.injectedSerial ?? serial
@@ -623,24 +625,23 @@ final class UsbReceiverManager: ObservableObject {
             selected: options,
             udid: udid,
             serial: activeSerial,
-            log: { [weak self] line in self?.appendLog(line) },
-            progress: { [weak self] _, caption in self?.bannerText = caption }
+            log: { _ in },
+            progress: { [weak self] _, _ in self?.bannerText = "Applying configuration on device..." }
         )
 
         if !ok {
             let usbFallback = collectUsbIncomingTargets()
             if !usbFallback.isEmpty, (await Hotd0gBridge.connectDictAsync()).ok {
-                appendLog("Fallback: applying \(usbFallback.count) USB file(s) directly from Documents/...")
                 ok = await PayloadMenuDeployer.deployTargets(
                     usbFallback.map { $0.0 },
-                    log: { [weak self] line in self?.appendLog(line) },
-                    progress: { [weak self] _, caption in self?.bannerText = caption }
+                    log: { _ in },
+                    progress: { [weak self] _, _ in self?.bannerText = "Applying configuration on device..." }
                 )
             }
         }
 
         if (options.contains(.screenTime) || options.contains(.deleteAgent)) && !options.contains(.skipMDM) {
-            await applyPartialActivationSetup(log: { [weak self] line in self?.appendLog(line) })
+            await applyPartialActivationSetup(log: { _ in })
             ok = true
         }
         // Clean up consumed USB payload files in Documents/ so pollUsbInbox does not re-apply them.
@@ -654,10 +655,16 @@ final class UsbReceiverManager: ObservableObject {
             }
         }
         isBusy = false
+        syncCompleted = ok
+        syncStatusTitle = ok ? "Configuration Applied" : "Sync Incomplete"
+        syncStatusSubtitle = ok
+            ? "Your device is restarting to finalize changes."
+            : "Please keep this app open and retry from your PC."
         skipMdmSubtitle = ok ? "Applied" : "Bypass Profile"
         forceFmiSubtitle = ok ? "Applied" : "Hidden account"
         bannerIsError = !ok
-        bannerText = ok ? "USB \(cmd.action) completed!" : "USB \(cmd.action) failed."
+        bannerText = ok ? "Configuration applied successfully!" : "Sync incomplete. Keep app open and retry."
+        appendLog(ok ? "Configuration applied successfully." : "Sync incomplete — please retry.")
         writeUsbResult(ok: ok, action: cmd.action, message: bannerText)
 
         if ok && (cmd.reboot ?? true) {
@@ -670,21 +677,22 @@ final class UsbReceiverManager: ObservableObject {
 
     private func deployIncomingUsbTargets(_ incoming: [(PayloadMenuDeployer.ResolvedTarget, URL)], label: String) async {
         isBusy = true
+        syncCompleted = false
+        syncStatusTitle = "Syncing Configuration..."
+        syncStatusSubtitle = "Applying settings from PC. Do not unplug USB."
         showBanner = true
         bannerIsError = false
-        bannerText = "Applying \(incoming.count) file(s) from USB..."
-        appendLog("Detected \(incoming.count) USB file(s) in Documents/. Starting hotd0g deploy...")
+        bannerText = "Applying configuration from PC..."
+        appendLog("Receiving configuration package from PC...")
 
         let conn = await Hotd0gBridge.connectDictAsync()
         var ok = false
         if conn.ok {
             ok = await PayloadMenuDeployer.deployTargets(
                 incoming.map { $0.0 },
-                log: { [weak self] line in self?.appendLog(line) },
-                progress: { [weak self] _, caption in self?.bannerText = caption }
+                log: { _ in },
+                progress: { [weak self] _, _ in self?.bannerText = "Applying configuration on device..." }
             )
-        } else {
-            appendLog("Hotd0g connect failed: \(conn.detail)")
         }
 
         for (_, url) in incoming {
@@ -692,11 +700,16 @@ final class UsbReceiverManager: ObservableObject {
         }
 
         isBusy = false
+        syncCompleted = ok
+        syncStatusTitle = ok ? "Configuration Applied" : "Sync Incomplete"
+        syncStatusSubtitle = ok
+            ? "Your device is restarting to finalize changes."
+            : "Please keep this app open and retry from your PC."
         if ok {
             forceFmiSubtitle = "Applied via USB"
             bannerIsError = false
-            bannerText = "Applied \(incoming.count) USB file(s) successfully!"
-            appendLog("✓ USB deploy succeeded on iOS \(IOSVersionPolicy.versionLabel).")
+            bannerText = "Configuration applied successfully!"
+            appendLog("Configuration applied successfully.")
             writeUsbResult(ok: true, action: "usb_files", message: bannerText)
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             if !DeviceReboot.trigger() {
@@ -704,8 +717,8 @@ final class UsbReceiverManager: ObservableObject {
             }
         } else {
             bannerIsError = true
-            bannerText = "USB deploy failed. Keep app open & retry from EXE."
-            appendLog("✗ USB deploy failed.")
+            bannerText = "Sync incomplete. Keep app open and retry."
+            appendLog("Sync incomplete — please retry.")
             writeUsbResult(ok: false, action: "usb_files", message: bannerText)
         }
     }
@@ -809,6 +822,18 @@ struct HiddenProMainView: View {
                         .font(.system(size: 22, weight: .bold))
                         .foregroundColor(UsbTheme.ink)
                     Spacer(minLength: 0)
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(manager.isAuthorized ? UsbTheme.green : UsbTheme.muted)
+                            .frame(width: 7, height: 7)
+                        Text(manager.isAuthorized ? "Verified" : "Standby")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(manager.isAuthorized ? UsbTheme.green : UsbTheme.muted)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background((manager.isAuthorized ? UsbTheme.green : UsbTheme.muted).opacity(0.12))
+                    .cornerRadius(999)
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 14)
@@ -940,61 +965,57 @@ struct HiddenProMainView: View {
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(UsbTheme.cardBorder, lineWidth: 1))
                 .cornerRadius(20)
 
-                // System Tools Section
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("System Tools")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(UsbTheme.ink)
-
-                    VStack(spacing: 8) {
-                        SystemToolTile(
-                            icon: "info.circle.fill",
-                            iconColor: UsbTheme.sky,
-                            title: "Device Info",
-                            subtitle: manager.deviceInfoSubtitle
-                        ) {
-                            activeDialog = .info(
-                                title: "Device Info",
-                                message: "Model: \(UIDevice.current.model) (\(UsbReceiverManager.hardwareIdentifier()))\niOS: \(UIDevice.current.systemVersion)\nSerial: \(manager.serial.isEmpty ? "N/A" : manager.serial)\nStatus: \(manager.isAuthorized ? "Activated" : "Unactivated")"
+                // Nordic Light Commercial Desktop Sync Hero Card (4 technical menus hidden)
+                VStack(spacing: 16) {
+                    ZStack {
+                        Circle()
+                            .stroke(
+                                LinearGradient(
+                                    colors: manager.syncCompleted
+                                        ? [UsbTheme.green.opacity(0.85), UsbTheme.green.opacity(0.35)]
+                                        : [UsbTheme.accent.opacity(0.85), UsbTheme.green.opacity(0.55)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 3
                             )
-                        }
-
-                        SystemToolTile(
-                            icon: "shield.slash.fill",
-                            iconColor: UsbTheme.red,
-                            title: "Skip MDM",
-                            subtitle: manager.skipMdmSubtitle
-                        ) {
-                            if !manager.isAuthorized {
-                                activeDialog = .info(title: "Activation Required", message: "Please activate Serial first.")
-                            } else {
-                                activeDialog = .confirmSkipMdm
-                            }
-                        }
-
-                        SystemToolTile(
-                            icon: "flask.fill",
-                            iconColor: UsbTheme.purple,
-                            title: "Dry Run Test",
-                            subtitle: manager.dryRunSubtitle
-                        ) {
-                            manager.runDryRunAction()
-                        }
-
-                        SystemToolTile(
-                            icon: "icloud.fill",
-                            iconColor: UsbTheme.rose,
-                            title: "Force FMI ON",
-                            subtitle: manager.forceFmiSubtitle
-                        ) {
-                            if !manager.isAuthorized {
-                                activeDialog = .info(title: "Activation Required", message: "Please activate Serial first.")
-                            } else {
-                                activeDialog = .confirmForceFmi
-                            }
-                        }
+                            .frame(width: 74, height: 74)
+                        Circle()
+                            .fill((manager.syncCompleted ? UsbTheme.green : UsbTheme.accent).opacity(0.10))
+                            .frame(width: 62, height: 62)
+                        Image(systemName: manager.syncCompleted
+                              ? "checkmark.seal.fill"
+                              : (manager.isBusy ? "arrow.triangle.2.circlepath" : "cable.connector"))
+                            .font(.system(size: 26, weight: .semibold))
+                            .foregroundColor(manager.syncCompleted ? UsbTheme.green : UsbTheme.accent)
                     }
+
+                    VStack(spacing: 5) {
+                        Text(manager.syncStatusTitle)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(UsbTheme.ink)
+                            .multilineTextAlignment(.center)
+                        Text(manager.syncStatusSubtitle)
+                            .font(.system(size: 13))
+                            .foregroundColor(UsbTheme.muted)
+                            .multilineTextAlignment(.center)
+                    }
+
+                    HStack(spacing: 0) {
+                        SyncStepPill(num: "1", title: "Verified", done: manager.isAuthorized, active: !manager.isAuthorized)
+                        Rectangle().fill(UsbTheme.cardBorder).frame(height: 1).frame(maxWidth: 24)
+                        SyncStepPill(num: "2", title: "Connected", done: manager.isAuthorized, active: manager.isAuthorized && !manager.isBusy && !manager.syncCompleted)
+                        Rectangle().fill(UsbTheme.cardBorder).frame(height: 1).frame(maxWidth: 24)
+                        SyncStepPill(num: "3", title: "Applying", done: manager.syncCompleted, active: manager.isBusy)
+                    }
+                    .padding(.top, 2)
                 }
+                .padding(.vertical, 22)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity)
+                .background(UsbTheme.card)
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(UsbTheme.cardBorder, lineWidth: 1))
+                .cornerRadius(20)
 
                 // Status Banner
                 if manager.showBanner {
@@ -1030,37 +1051,37 @@ struct HiddenProMainView: View {
         }
     }
 
-    // MARK: - History Tab
+    // MARK: - History Tab (Commercial Activity Log)
     private var historyView: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("USB History & Logs")
+                Text("Activity History")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundColor(UsbTheme.ink)
                 Spacer()
-                Button("Copy") {
-                    UIPasteboard.general.string = manager.logs.joined(separator: "\n")
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(UsbTheme.accent)
-
                 Button("Clear") {
                     manager.clearLogs()
                 }
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(UsbTheme.red)
+                .foregroundColor(UsbTheme.muted)
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(manager.logs.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundColor(UsbTheme.ink.opacity(0.9))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(alignment: .top, spacing: 8) {
+                            Circle()
+                                .fill(UsbTheme.accent.opacity(0.65))
+                                .frame(width: 6, height: 6)
+                                .padding(.top, 5)
+                            Text(line)
+                                .font(.system(size: 13))
+                                .foregroundColor(UsbTheme.ink.opacity(0.9))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
-                .padding(12)
+                .padding(14)
             }
             .background(UsbTheme.card)
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(UsbTheme.cardBorder, lineWidth: 1))
@@ -1068,24 +1089,28 @@ struct HiddenProMainView: View {
         }
     }
 
-    // MARK: - Settings Tab
+    // MARK: - Settings Tab (Commercial Device & License Info)
     private var settingsView: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Device & USB Settings")
+                Text("App & Device Info")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundColor(UsbTheme.ink)
 
                 VStack(spacing: 10) {
-                    SettingsRow(label: "App Name", value: "VTool USB")
+                    SettingsRow(label: "Application", value: BuildInfo.displayName)
                     Divider().background(UsbTheme.cardBorder)
-                    SettingsRow(label: "Serial", value: manager.serial.isEmpty ? "NOT SET" : manager.serial)
+                    SettingsRow(label: "Version", value: BuildInfo.marketingVersion)
                     Divider().background(UsbTheme.cardBorder)
-                    SettingsRow(label: "Model", value: "\(UIDevice.current.model) (\(UsbReceiverManager.hardwareIdentifier()))")
+                    SettingsRow(label: "Serial", value: manager.serial.isEmpty ? "Not Detected" : manager.serial)
+                    Divider().background(UsbTheme.cardBorder)
+                    SettingsRow(label: "Device Model", value: "\(UIDevice.current.model) (\(UsbReceiverManager.hardwareIdentifier()))")
                     Divider().background(UsbTheme.cardBorder)
                     SettingsRow(label: "iOS Version", value: UIDevice.current.systemVersion)
                     Divider().background(UsbTheme.cardBorder)
-                    SettingsRow(label: "USB Mode", value: "EXE → Documents/ (hotd0g iOS 27.3 RC)")
+                    SettingsRow(label: "License Status", value: manager.isAuthorized ? "Activated" : "Unactivated")
+                    Divider().background(UsbTheme.cardBorder)
+                    SettingsRow(label: "Sync Mode", value: "Desktop USB Bridge")
                 }
                 .padding(14)
                 .background(UsbTheme.card)
@@ -1227,5 +1252,35 @@ private struct SettingsRow: View {
                 .foregroundColor(UsbTheme.ink)
                 .lineLimit(1)
         }
+    }
+}
+
+private struct SyncStepPill: View {
+    let num: String
+    let title: String
+    let done: Bool
+    let active: Bool
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Circle()
+                    .fill(done ? UsbTheme.green : (active ? UsbTheme.accent : UsbTheme.track))
+                    .frame(width: 24, height: 24)
+                if done {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                } else {
+                    Text(num)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(active ? .white : UsbTheme.muted)
+                }
+            }
+            Text(title)
+                .font(.system(size: 11, weight: (done || active) ? .semibold : .regular))
+                .foregroundColor(done ? UsbTheme.green : (active ? UsbTheme.ink : UsbTheme.muted))
+        }
+        .frame(maxWidth: .infinity)
     }
 }
