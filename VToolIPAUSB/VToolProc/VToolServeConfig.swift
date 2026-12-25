@@ -44,9 +44,11 @@ enum VToolServeConfig {
         for key in ["DeviceSerial", "VToolSerial"] {
             if let plistVal = (Bundle.main.object(forInfoDictionaryKey: key) as? String)?
                 .trimmingCharacters(in: trimSet),
-               !plistVal.isEmpty,
-               !plistVal.contains("PLACEHOLDER") {
-                return plistVal
+               plistVal.count >= 6,
+               !plistVal.hasPrefix("__VTOOL_"),
+               !plistVal.contains("PLACEHOLDER"),
+               plistVal.uppercased() != "NOT SET" {
+                return plistVal.uppercased()
             }
         }
         return nil

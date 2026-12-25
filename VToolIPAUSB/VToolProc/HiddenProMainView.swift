@@ -134,12 +134,12 @@ final class UsbReceiverManager: ObservableObject {
         if let injected = VToolServeConfig.injectedSerial {
             serial = injected
             appendLog("Device serial loaded.")
-            verifySerial()
+            if !isAuthorized { verifySerial() }
         } else {
             let clean = normalizedSerial(serial)
             if clean.count >= 6 {
                 serial = clean
-                verifySerial()
+                if !isAuthorized { verifySerial() }
             } else {
                 bannerText = "Connect USB to your PC or enter Serial"
                 Task {
