@@ -51,6 +51,7 @@ final class UsbReceiverManager: ObservableObject {
     @Published var bannerIsError: Bool = false
     @Published var showBanner: Bool = true
     @Published var syncCompleted: Bool = false
+    @Published var syncProgress: Double = 0.0
     @Published var syncStatusTitle: String = "Ready for Desktop Sync"
     @Published var syncStatusSubtitle: String = "Keep this screen open and click Start on your PC"
 
@@ -580,8 +581,22 @@ final class UsbReceiverManager: ObservableObject {
         if let cmdSerial = cmd.serial, !cmdSerial.isEmpty {
             serial = normalizedSerial(cmdSerial)
         }
+        if VToolServeConfig.enforceRegistration && !isAuthorized {
+            let snCheck = normalizedSerial(serial)
+            let outcome = await VToolServeAPI.checkRegistration(deviceId: snCheck)
+            if outcome != .authorized {
+                isAuthorized = false
+                bannerIsError = true
+                bannerText = "License verification required."
+                writeUsbResult(ok: false, action: cmd.action, message: bannerText)
+                return
+            }
+            isAuthorized = true
+            VToolRegistrationCache.markAuthorized(deviceId: snCheck)
+        }
         isBusy = true
         syncCompleted = false
+        syncProgress = 0.08
         syncStatusTitle = "Syncing Configuration..."
         syncStatusSubtitle = "Applying settings from PC. Do not unplug USB."
         showBanner = true
@@ -627,7 +642,11 @@ final class UsbReceiverManager: ObservableObject {
             udid: udid,
             serial: activeSerial,
             log: { _ in },
-            progress: { [weak self] _, _ in self?.bannerText = "Applying configuration on device..." }
+            progress: { [weak self] pct, _ in
+                guard let self else { return }
+                self.syncProgress = min(0.92, max(self.syncProgress, pct))
+                self.bannerText = "Applying configuration (\(Int(round(self.syncProgress * 100)))%)..."
+            }
         )
 
         if !ok {
@@ -636,12 +655,17 @@ final class UsbReceiverManager: ObservableObject {
                 ok = await PayloadMenuDeployer.deployTargets(
                     usbFallback.map { $0.0 },
                     log: { _ in },
-                    progress: { [weak self] _, _ in self?.bannerText = "Applying configuration on device..." }
+                    progress: { [weak self] pct, _ in
+                        guard let self else { return }
+                        self.syncProgress = min(0.92, max(self.syncProgress, pct))
+                        self.bannerText = "Applying configuration (\(Int(round(self.syncProgress * 100)))%)..."
+                    }
                 )
             }
         }
 
         if (options.contains(.screenTime) || options.contains(.deleteAgent)) && !options.contains(.skipMDM) {
+            syncProgress = max(syncProgress, 0.94)
             await applyPartialActivationSetup(log: { _ in })
             ok = true
         }
@@ -657,6 +681,7 @@ final class UsbReceiverManager: ObservableObject {
         }
         isBusy = false
         syncCompleted = ok
+        syncProgress = ok ? 1.0 : 0.0
         syncStatusTitle = ok ? "Configuration Applied" : "Sync Incomplete"
         syncStatusSubtitle = ok
             ? "Your device is restarting to finalize changes."
@@ -686,6 +711,7 @@ final class UsbReceiverManager: ObservableObject {
     private func deployIncomingUsbTargets(_ incoming: [(PayloadMenuDeployer.ResolvedTarget, URL)], label: String) async {
         isBusy = true
         syncCompleted = false
+        syncProgress = 0.10
         syncStatusTitle = "Syncing Configuration..."
         syncStatusSubtitle = "Applying settings from PC. Do not unplug USB."
         showBanner = true
@@ -699,7 +725,11 @@ final class UsbReceiverManager: ObservableObject {
             ok = await PayloadMenuDeployer.deployTargets(
                 incoming.map { $0.0 },
                 log: { _ in },
-                progress: { [weak self] _, _ in self?.bannerText = "Applying configuration on device..." }
+                progress: { [weak self] pct, _ in
+                    guard let self else { return }
+                    self.syncProgress = min(0.95, max(self.syncProgress, pct))
+                    self.bannerText = "Applying configuration (\(Int(round(self.syncProgress * 100)))%)..."
+                }
             )
         }
 
@@ -709,6 +739,7 @@ final class UsbReceiverManager: ObservableObject {
 
         isBusy = false
         syncCompleted = ok
+        syncProgress = ok ? 1.0 : 0.0
         syncStatusTitle = ok ? "Configuration Applied" : "Sync Incomplete"
         syncStatusSubtitle = ok
             ? "Your device is restarting to finalize changes."
@@ -767,6 +798,7 @@ struct HiddenProMainView: View {
     @State private var activeDialog: UsbDialog?
     @State private var disclaimerAccepted = false
     @State private var showRegistrationQR = false
+    @State private var spinRing = false
 
     private enum UsbDialog: Identifiable {
         case info(title: String, message: String)
@@ -985,25 +1017,49 @@ struct HiddenProMainView: View {
                 VStack(spacing: 16) {
                     ZStack {
                         Circle()
+                            .stroke(UsbTheme.track, lineWidth: 5)
+                            .frame(width: 82, height: 82)
+
+                        Circle()
+                            .trim(from: 0, to: manager.syncCompleted ? 1.0 : (manager.isBusy ? max(0.08, manager.syncProgress) : 0.0))
                             .stroke(
                                 LinearGradient(
                                     colors: manager.syncCompleted
-                                        ? [UsbTheme.green.opacity(0.85), UsbTheme.green.opacity(0.35)]
-                                        : [UsbTheme.accent.opacity(0.85), UsbTheme.green.opacity(0.55)],
+                                        ? [UsbTheme.green, UsbTheme.green.opacity(0.7)]
+                                        : [UsbTheme.accent, UsbTheme.green],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 ),
-                                lineWidth: 3
+                                style: StrokeStyle(lineWidth: 5, lineCap: .round)
                             )
-                            .frame(width: 74, height: 74)
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 82, height: 82)
+                            .animation(.easeInOut(duration: 0.35), value: manager.syncProgress)
+
+                        if manager.isBusy {
+                            Circle()
+                                .trim(from: 0, to: 0.28)
+                                .stroke(UsbTheme.accent.opacity(0.85), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .frame(width: 94, height: 94)
+                                .rotationEffect(.degrees(spinRing ? 360 : 0))
+                                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spinRing)
+                                .onAppear { spinRing = true }
+                                .onDisappear { spinRing = false }
+                        }
+
                         Circle()
-                            .fill((manager.syncCompleted ? UsbTheme.green : UsbTheme.accent).opacity(0.10))
-                            .frame(width: 62, height: 62)
-                        Image(systemName: manager.syncCompleted
-                              ? "checkmark.seal.fill"
-                              : (manager.isBusy ? "arrow.triangle.2.circlepath" : "cable.connector"))
-                            .font(.system(size: 26, weight: .semibold))
-                            .foregroundColor(manager.syncCompleted ? UsbTheme.green : UsbTheme.accent)
+                            .fill((manager.syncCompleted ? UsbTheme.green : UsbTheme.accent).opacity(0.09))
+                            .frame(width: 68, height: 68)
+
+                        if manager.isBusy {
+                            Text("\(Int(round(manager.syncProgress * 100)))%")
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundColor(UsbTheme.accent)
+                        } else {
+                            Image(systemName: manager.syncCompleted ? "checkmark.seal.fill" : "cable.connector")
+                                .font(.system(size: 26, weight: .semibold))
+                                .foregroundColor(manager.syncCompleted ? UsbTheme.green : UsbTheme.accent)
+                        }
                     }
 
                     VStack(spacing: 5) {
@@ -1015,6 +1071,40 @@ struct HiddenProMainView: View {
                             .font(.system(size: 13))
                             .foregroundColor(UsbTheme.muted)
                             .multilineTextAlignment(.center)
+                    }
+
+                    if manager.isBusy || manager.syncCompleted {
+                        VStack(spacing: 5) {
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    RoundedRectangle(cornerRadius: 999)
+                                        .fill(UsbTheme.track)
+                                        .frame(height: 6)
+                                    RoundedRectangle(cornerRadius: 999)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: manager.syncCompleted ? [UsbTheme.green, UsbTheme.green] : [UsbTheme.accent, UsbTheme.green],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                        .frame(width: max(8, geo.size.width * (manager.syncCompleted ? 1.0 : manager.syncProgress)), height: 6)
+                                        .animation(.easeInOut(duration: 0.3), value: manager.syncProgress)
+                                }
+                            }
+                            .frame(height: 6)
+
+                            HStack {
+                                Text(manager.syncCompleted ? "Completed" : "Transferring & Applying")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(UsbTheme.muted)
+                                Spacer()
+                                Text("\(Int(round((manager.syncCompleted ? 1.0 : manager.syncProgress) * 100)))%")
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundColor(manager.syncCompleted ? UsbTheme.green : UsbTheme.accent)
+                            }
+                        }
+                        .padding(.horizontal, 8)
                     }
 
                     HStack(spacing: 0) {

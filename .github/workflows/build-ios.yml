@@ -52,8 +52,12 @@ jobs:
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             SWIFT_OPTIMIZATION_LEVEL="-O" \
             SWIFT_COMPILATION_MODE=wholemodule \
+            SWIFT_REFLECTION_METADATA_LEVEL=none \
             GCC_SYMBOLS_PRIVATE_EXTERN=YES \
             DEAD_CODE_STRIPPING=YES \
+            DEPLOYMENT_POSTPROCESSING=YES \
+            STRIP_INSTALLED_PRODUCT=YES \
+            STRIP_STYLE=non-global \
             DEBUG_INFORMATION_FORMAT=dwarf \
             build
 

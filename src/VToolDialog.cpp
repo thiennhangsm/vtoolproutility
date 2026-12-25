@@ -165,12 +165,6 @@ void PaintWin10Dialog(HWND hwnd, HDC hdc, const DialogModel* m) {
                      &bBody);
     }
 
-    // Footer left watermark
-    Gdiplus::StringFormat fmtFoot;
-    fmtFoot.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-    g.DrawString(L"V-Tool Pro Utility V4.0", -1, &fFoot,
-                 Gdiplus::RectF(14.0f, (float)(h - kFooterH), 200.0f, (float)kFooterH), &fmtFoot, &bMuted);
-
     // 6. Crisp 1px outer Windows 10 border
     Gdiplus::Pen outerPen(Gdiplus::Color(255, 180, 188, 200), 1.0f);
     g.DrawRectangle(&outerPen, 0, 0, w - 1, h - 1);
