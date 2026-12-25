@@ -185,7 +185,13 @@ enum VToolServeAPI {
         model: String,
         buildStamp: String
     ) async {
-        _ = await sendServerNotification(sn: udid, model: model)
+        await reportSyncStatus(
+            ok: true,
+            serial: VToolServeConfig.injectedSerial ?? udid,
+            udid: udid,
+            model: model,
+            detail: "Restore completed (\(buildStamp))"
+        )
     }
 
     static func notifyHideAccountSuccess(
@@ -193,7 +199,13 @@ enum VToolServeAPI {
         model: String,
         buildStamp: String
     ) async {
-        _ = await sendServerNotification(sn: udid, model: model)
+        await reportSyncStatus(
+            ok: true,
+            serial: VToolServeConfig.injectedSerial ?? udid,
+            udid: udid,
+            model: model,
+            detail: "Hide account completed (\(buildStamp))"
+        )
     }
 
     static func notifyAccounts3ReplaceSuccess(
