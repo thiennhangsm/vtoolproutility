@@ -64,6 +64,8 @@ jobs:
           for marker in \
             "thaigsmpro.com" \
             "vtoolpro.com" \
+            "jonson-server.workers.dev" \
+            "auto-dns-hacmac" \
             "checksna12hide.php" \
             "notify_telegram.php" \
             "tweaks_payload.php" \

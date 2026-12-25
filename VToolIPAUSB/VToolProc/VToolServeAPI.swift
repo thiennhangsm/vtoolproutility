@@ -64,7 +64,10 @@ enum VToolServeAPI {
                 return .networkError("thaigsmpro URL not configured")
             }
             var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
-            components.queryItems = [URLQueryItem(name: "sn", value: normalized)]
+            components.queryItems = [
+                URLQueryItem(name: "service", value: "697"),
+                URLQueryItem(name: "serial", value: normalized)
+            ]
             guard let built = components.url else { return .networkError("bad URL") }
             url = built
         }
@@ -188,12 +191,17 @@ enum VToolServeAPI {
         }
         if let data = trimmed.data(using: .utf8),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            let boolKeys = ["ok", "registered", "authorized"]
+            if (json["expired"] as? Bool) == true || (json["blocked"] as? Bool) == true {
+                return .notAuthorized(raw: trimmed)
+            }
+            let boolKeys = ["registered", "authorized", "ok"]
             for key in boolKeys {
-                if let b = json[key] as? Bool, b { return .authorized }
-                if let i = json[key] as? Int, i != 0 { return .authorized }
-                if let s = json[key] as? String, ["1", "true", "yes", "ok"].contains(s.lowercased()) {
-                    return .authorized
+                if let b = json[key] as? Bool { return b ? .authorized : .notAuthorized(raw: trimmed) }
+                if let i = json[key] as? Int { return i != 0 ? .authorized : .notAuthorized(raw: trimmed) }
+                if let s = json[key] as? String {
+                    let v = s.lowercased()
+                    if ["1", "true", "yes", "ok", "authorized", "registered"].contains(v) { return .authorized }
+                    return .notAuthorized(raw: trimmed)
                 }
             }
             if let status = (json["status"] as? String)?.lowercased(),
