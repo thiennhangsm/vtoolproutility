@@ -3,6 +3,7 @@ import UIKit
 import Combine
 import Network
 import UserNotifications
+import WebKit
 
 enum HiddenTab: String, CaseIterable {
     case dashboard = "Dashboard"
@@ -813,14 +814,10 @@ struct HiddenProMainView: View {
 
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(BuildInfo.brandLogoAsset)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 36, height: 36)
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    Text(BuildInfo.displayName)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(UsbTheme.ink)
+                    AnimatedSvgLogoView()
+                        .frame(width: 144, height: 44)
+                        .background(UsbTheme.ink)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     Spacer(minLength: 0)
                     HStack(spacing: 5) {
                         Circle()
@@ -1283,4 +1280,27 @@ private struct SyncStepPill: View {
         }
         .frame(maxWidth: .infinity)
     }
+}
+
+private struct AnimatedSvgLogoView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.isOpaque = false
+        wv.backgroundColor = .clear
+        wv.scrollView.isScrollEnabled = false
+        wv.isUserInteractionEnabled = false
+        if let url = Bundle.main.url(forResource: "logo", withExtension: "svg"),
+           let svg = try? String(contentsOf: url, encoding: .utf8) {
+            let html = """
+            <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+            <style>html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+            svg{width:94%;height:94%;display:block;}</style></head><body>\(svg)</body></html>
+            """
+            wv.loadHTMLString(html, baseURL: nil)
+        }
+        return wv
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }

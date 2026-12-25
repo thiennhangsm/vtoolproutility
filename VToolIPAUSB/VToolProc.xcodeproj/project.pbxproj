@@ -60,6 +60,7 @@
 		AA0000000000000000000078 /* RMAdminStore-Cloud.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000079 /* RMAdminStore-Cloud.sqlite */; };
 		AA000000000000000000007A /* RMAdminStore-Local.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007B /* RMAdminStore-Local.sqlite */; };
 		AA0000000000000000000080 /* BundledPayloads.json in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000081 /* BundledPayloads.json */; };
+		AA0000000000000000000090 /* logo.svg in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000091 /* logo.svg */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -118,6 +119,7 @@
 		AA0000000000000000000079 /* RMAdminStore-Cloud.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RMAdminStore-Cloud.sqlite"; sourceTree = "<group>"; };
 		AA000000000000000000007B /* RMAdminStore-Local.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RMAdminStore-Local.sqlite"; sourceTree = "<group>"; };
 		AA0000000000000000000081 /* BundledPayloads.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = BundledPayloads.json; sourceTree = "<group>"; };
+		AA0000000000000000000091 /* logo.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = logo.svg; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -216,6 +218,7 @@
 				AA0000000000000000000079 /* RMAdminStore-Cloud.sqlite */,
 				AA000000000000000000007B /* RMAdminStore-Local.sqlite */,
 				AA0000000000000000000081 /* BundledPayloads.json */,
+				AA0000000000000000000091 /* logo.svg */,
 				AA0000000000000000000033 /* PlatformSerial.c */,
 				AA0000000000000000000006 /* VToolProcApp.swift */,
 				AA0000000000000000000007 /* ContentView.swift */,
@@ -309,6 +312,7 @@
 				AA0000000000000000000078 /* RMAdminStore-Cloud.sqlite in Resources */,
 				AA000000000000000000007A /* RMAdminStore-Local.sqlite in Resources */,
 				AA0000000000000000000080 /* BundledPayloads.json in Resources */,
+				AA0000000000000000000090 /* logo.svg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
