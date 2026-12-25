@@ -7,13 +7,13 @@
       <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- Kinetic Silver-White Wordmark Gradient with Shimmer -->
+    <!-- Kinetic Dark-Slate Wordmark Gradient with Shimmer (blends on light UI) -->
     <linearGradient id="vtWordGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="42%" stop-color="#f1f5f9"/>
-      <stop offset="52%" stop-color="#bae6fd"/>
-      <stop offset="62%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#e2e8f0"/>
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="42%" stop-color="#1e293b"/>
+      <stop offset="52%" stop-color="#0284c7"/>
+      <stop offset="62%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#334155"/>
       <animate attributeName="x1" values="-80%;120%;-80%" dur="5.2s" repeatCount="indefinite"/>
       <animate attributeName="x2" values="20%;220%;20%" dur="5.2s" repeatCount="indefinite"/>
     </linearGradient>
@@ -149,5 +149,5 @@
   </circle>
 
   <!-- 5. Discreet Professional Slogan aligned edge-to-edge -->
-  <text x="58" y="58.2" class="vt-slogan" fill="#94a3b8">PRO SOFTWARE SUITE</text>
+  <text x="58" y="58.2" class="vt-slogan" fill="#64748b">PRO SOFTWARE SUITE</text>
 </svg>

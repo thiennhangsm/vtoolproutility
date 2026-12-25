@@ -815,9 +815,7 @@ struct HiddenProMainView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     AnimatedSvgLogoView()
-                        .frame(width: 144, height: 44)
-                        .background(UsbTheme.ink)
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .frame(width: 152, height: 46)
                     Spacer(minLength: 0)
                     HStack(spacing: 5) {
                         Circle()
