@@ -233,7 +233,7 @@ final class UsbReceiverManager: ObservableObject {
                 showBanner = true
                 appendLog("Network error: \(err)")
             case .invalidUDID:
-                registrationNetworkError = ""
+                registrationNetworkError = "Invalid Serial format (\(sn))"
                 registrationDeniedDetail = ""
                 isAuthorized = false
                 deviceInfoSubtitle = "Unactivated"
