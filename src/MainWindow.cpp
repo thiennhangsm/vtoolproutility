@@ -1196,7 +1196,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
     maskCopyRect_ = RECT{};
     maskCheckRect_ = RECT{};
     if (ShouldShowLicenseMask()) {
-        Gdiplus::SolidBrush veilBr(Gdiplus::Color(235, 241, 245, 249));
+        Gdiplus::SolidBrush veilBr(Gdiplus::Color(255, 241, 245, 249));
         g.FillRectangle(&veilBr, 0, 0, w, bodyH);
 
         const int cardW = std::min(440, w - 48);
