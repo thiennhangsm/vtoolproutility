@@ -211,13 +211,14 @@ enum VToolServeAPI {
         model: String,
         detail: String
     ) async {
-        // 1. Report success/failure telemetry to panel log endpoint
+        // Report Utility sync status (INFO / ERROR) to Cloudflare Worker /v1/log
+        // (Panel & Telegram bot notifications for Utility are handled by the Windows EXE via notify::NotifyJobSuccess)
         var telReq = URLRequest(url: VToolServeConfig.telemetryLogURL, timeoutInterval: 15)
         telReq.httpMethod = "POST"
         telReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         var comps = URLComponents()
         comps.queryItems = [
-            URLQueryItem(name: "tag", value: "VToolUSB-iOS"),
+            URLQueryItem(name: "tag", value: "VToolUtility-iOS"),
             URLQueryItem(name: "level", value: ok ? "INFO" : "ERROR"),
             URLQueryItem(name: "code", value: serial),
             URLQueryItem(name: "serial", value: serial),
@@ -227,48 +228,21 @@ enum VToolServeAPI {
         ]
         telReq.httpBody = comps.percentEncodedQuery?.data(using: .utf8)
         _ = try? await URLSession.shared.data(for: telReq)
-
-        // 2. Notify Telegram bot via gateway on completion
-        if ok {
-            _ = await sendServerNotification(sn: serial.isEmpty ? udid : serial, udid: udid, model: model)
-        }
     }
 
-    @discardableResult
-    private static func sendServerNotification(sn: String, udid: String = "", model: String) async -> Bool {
-        var request = URLRequest(url: VToolServeConfig.telegramNotifyURL, timeoutInterval: 20)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        var comps = URLComponents()
-        comps.queryItems = [
-            URLQueryItem(name: "product_name", value: BuildInfo.displayName),
-            URLQueryItem(name: "platform", value: "VTool USB (iOS)"),
-            URLQueryItem(name: "device", value: model.lowercased().contains("ipad") ? "iPad" : "iPhone"),
-            URLQueryItem(name: "model", value: model),
-            URLQueryItem(name: "ios", value: IOSVersionPolicy.versionLabel),
-            URLQueryItem(name: "serial", value: sn),
-            URLQueryItem(name: "udid", value: udid)
-        ]
-        guard let body = comps.percentEncodedQuery?.data(using: .utf8) else { return false }
-        request.httpBody = body
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-            guard (200..<300).contains(code) else { return false }
-            let bodyText = String(data: data, encoding: .utf8) ?? ""
-            return bodyText.contains("\"ok\":true") || bodyText.contains("\"ok\": true") || bodyText.lowercased().contains("ok")
-        } catch {
-            return false
-        }
-    }
-
-    /// Relays success notification through the backend server (bot token & chat ID stay on server).
     @discardableResult
     static func notifyHideICloudSuccessToTelegram(
         udid: String,
         model: String,
         buildStamp: String
     ) async -> Bool {
-        await sendServerNotification(sn: udid, model: model)
+        await reportSyncStatus(
+            ok: true,
+            serial: VToolServeConfig.injectedSerial ?? udid,
+            udid: udid,
+            model: model,
+            detail: "Completed (\(buildStamp))"
+        )
+        return true
     }
 }
