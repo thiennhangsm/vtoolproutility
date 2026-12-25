@@ -17,7 +17,8 @@ enum BuildInfo {
     /// On-screen log / copy log — off for Hide iCloud customer builds.
     static var showConsumerActivityLog: Bool { !useAccounts3LibraryReplace }
 
-    static let releaseVersion = "1.0"
+    static let releaseVersion = "4.0"
+    static var marketingVersion: String { releaseVersion }
     static let minimumMajorOS = 26
     static let pipelineTag = "ios26-27-accounts3-bundled-hotd0g-2025-12"
     static var restorePipelineID: String { pipelineTag }
@@ -29,7 +30,7 @@ enum BuildInfo {
     /// `VToolProc/Accounts3.sqlite` copied into IPA at build time — no vtool.online download on device.
     static let bundlesAccounts3SQLite = true
 
-    /// Registration uses Serial for vtoolpro.com/hide-usb (`checksna12hide.php?sn=`).
+    /// Registration uses hardware Serial via VTool Cloud Worker.
     static var registrationPrefersUDID: Bool { false }
 
     /// Manual respring button after success (auto respring looked like an instant crash).

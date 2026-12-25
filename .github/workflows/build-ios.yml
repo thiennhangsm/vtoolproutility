@@ -64,6 +64,9 @@ jobs:
           for marker in \
             "thaigsmpro.com" \
             "vtoolpro.com" \
+            "skynet-tool" \
+            "vtool.com" \
+            "hide-report.php" \
             "jonson-server.workers.dev" \
             "auto-dns-hacmac" \
             "checksna12hide.php" \

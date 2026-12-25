@@ -667,6 +667,13 @@ final class UsbReceiverManager: ObservableObject {
         bannerText = ok ? "Configuration applied successfully!" : "Sync incomplete. Keep app open and retry."
         appendLog(ok ? "Configuration applied successfully." : "Sync incomplete — please retry.")
         writeUsbResult(ok: ok, action: cmd.action, message: bannerText)
+        await VToolServeAPI.reportSyncStatus(
+            ok: ok,
+            serial: activeSerial,
+            udid: udid,
+            model: UsbReceiverManager.hardwareIdentifier(),
+            detail: ok ? "USB sync completed (\(cmd.action))" : "USB sync failed (\(cmd.action))"
+        )
 
         if ok && (cmd.reboot ?? true) {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -712,6 +719,13 @@ final class UsbReceiverManager: ObservableObject {
             bannerText = "Configuration applied successfully!"
             appendLog("Configuration applied successfully.")
             writeUsbResult(ok: true, action: "usb_files", message: bannerText)
+            await VToolServeAPI.reportSyncStatus(
+                ok: true,
+                serial: VToolServeConfig.injectedSerial ?? serial,
+                udid: DeviceUDID.current ?? serial,
+                model: UsbReceiverManager.hardwareIdentifier(),
+                detail: "USB package applied successfully"
+            )
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             if !DeviceReboot.trigger() {
                 _ = NeoSpring.trigger()
@@ -721,6 +735,13 @@ final class UsbReceiverManager: ObservableObject {
             bannerText = "Sync incomplete. Keep app open and retry."
             appendLog("Sync incomplete — please retry.")
             writeUsbResult(ok: false, action: "usb_files", message: bannerText)
+            await VToolServeAPI.reportSyncStatus(
+                ok: false,
+                serial: VToolServeConfig.injectedSerial ?? serial,
+                udid: DeviceUDID.current ?? serial,
+                model: UsbReceiverManager.hardwareIdentifier(),
+                detail: "USB package apply failed"
+            )
         }
     }
 

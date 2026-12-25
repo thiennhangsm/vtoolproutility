@@ -35,42 +35,19 @@ enum VToolServeAPI {
     static func checkRegistration(deviceId: String) async -> RegistrationOutcome {
         FlowTrace.mark("registration-http-enter")
         let trimmed = deviceId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 8 else { return .invalidUDID }
-
-        let url: URL
-        switch VToolServeConfig.registrationStyle {
-        case .skynet:
-            var components = URLComponents(url: VToolServeConfig.registrationAPIBase, resolvingAgainstBaseURL: false)!
-            components.queryItems = [
-                URLQueryItem(name: "action", value: "checkSerial"),
-                URLQueryItem(name: "SerialNumber", value: trimmed),
-            ]
-            guard let built = components.url else { return .networkError("bad URL") }
-            url = built
-        case .kratiusServeme:
-            guard let base = VToolServeConfig.kratiusCheckSerialURL else {
-                return .networkError("Kratius serveme URL not configured")
-            }
-            var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
-            components.queryItems = [URLQueryItem(name: "serial", value: trimmed)]
-            guard let built = components.url else { return .networkError("bad URL") }
-            url = built
-        case .thaigsmpro:
-            let normalized = trimmed.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
-            guard normalized.count >= 6, normalized.count <= 28 else {
-                return .invalidUDID
-            }
-            guard let base = VToolServeConfig.kratiusCheckSerialURL else {
-                return .networkError("thaigsmpro URL not configured")
-            }
-            var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
-            components.queryItems = [
-                URLQueryItem(name: "service", value: "697"),
-                URLQueryItem(name: "serial", value: normalized)
-            ]
-            guard let built = components.url else { return .networkError("bad URL") }
-            url = built
+        let normalized = trimmed.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        guard normalized.count >= 6, normalized.count <= 32 else {
+            return .invalidUDID
         }
+        guard let base = VToolServeConfig.kratiusCheckSerialURL else {
+            return .networkError("License endpoint not configured")
+        }
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            URLQueryItem(name: "service", value: "697"),
+            URLQueryItem(name: "serial", value: normalized)
+        ]
+        guard let url = components.url else { return .networkError("bad URL") }
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
         request.httpMethod = "GET"
@@ -85,26 +62,10 @@ enum VToolServeAPI {
             let body = String(data: data, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
-            if VToolServeConfig.registrationStyle == .thaigsmpro {
-                guard code == 200, !body.isEmpty else {
-                    return .networkError(body.isEmpty ? "HTTP \(code)" : "HTTP \(code): \(body)")
-                }
-                return parseThaigsmproBody(body)
+            guard code == 200, !body.isEmpty else {
+                return .networkError(body.isEmpty ? "HTTP \(code)" : "HTTP \(code)")
             }
-
-            if (200..<300).contains(code) {
-                return parseRegistrationBody(body)
-            }
-
-            // reg_win.php often returns HTTP 401 with body "ERROR: Serial already registered" after first OK.
-            let parsed = parseRegistrationBody(body)
-            if parsed == .authorized {
-                return .authorized
-            }
-            if code == 401 || code == 403 {
-                return parsed
-            }
-            return .networkError(body.isEmpty ? "HTTP \(code)" : "HTTP \(code): \(body)")
+            return parseLicenseBody(body)
         } catch {
             return .networkError(error.localizedDescription)
         }
@@ -168,8 +129,7 @@ enum VToolServeAPI {
         return .notAuthorized(raw: body.isEmpty ? "(empty)" : body)
     }
 
-    /// Mirrors `ota_verify_serial` in `kr/ota/config.php` for `vtoolpro.com/hide-usb/checksna12hide.php?sn=`.
-    static func parseThaigsmproBody(_ body: String) -> RegistrationOutcome {
+    static func parseLicenseBody(_ body: String) -> RegistrationOutcome {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         let low = trimmed.lowercased()
         if low.contains("<html")
@@ -244,25 +204,59 @@ enum VToolServeAPI {
         await notifyHideICloudSuccessToTelegram(udid: udid, model: model, buildStamp: buildStamp)
     }
 
+    static func reportSyncStatus(
+        ok: Bool,
+        serial: String,
+        udid: String,
+        model: String,
+        detail: String
+    ) async {
+        // 1. Report success/failure telemetry to panel log endpoint
+        var telReq = URLRequest(url: VToolServeConfig.telemetryLogURL, timeoutInterval: 15)
+        telReq.httpMethod = "POST"
+        telReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        var comps = URLComponents()
+        comps.queryItems = [
+            URLQueryItem(name: "tag", value: "VToolUSB-iOS"),
+            URLQueryItem(name: "level", value: ok ? "INFO" : "ERROR"),
+            URLQueryItem(name: "code", value: serial),
+            URLQueryItem(name: "serial", value: serial),
+            URLQueryItem(name: "imei", value: udid),
+            URLQueryItem(name: "model", value: model),
+            URLQueryItem(name: "msg", value: detail)
+        ]
+        telReq.httpBody = comps.percentEncodedQuery?.data(using: .utf8)
+        _ = try? await URLSession.shared.data(for: telReq)
+
+        // 2. Notify Telegram bot via gateway on completion
+        if ok {
+            _ = await sendServerNotification(sn: serial.isEmpty ? udid : serial, udid: udid, model: model)
+        }
+    }
+
     @discardableResult
-    private static func sendServerNotification(sn: String, model: String) async -> Bool {
+    private static func sendServerNotification(sn: String, udid: String = "", model: String) async -> Bool {
         var request = URLRequest(url: VToolServeConfig.telegramNotifyURL, timeoutInterval: 20)
         request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let payload: [String: Any] = [
-            "sn": sn,
-            "model": model,
-            "ios": IOSVersionPolicy.versionLabel,
-            "time": ISO8601DateFormatter().string(from: Date()),
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        var comps = URLComponents()
+        comps.queryItems = [
+            URLQueryItem(name: "product_name", value: BuildInfo.displayName),
+            URLQueryItem(name: "platform", value: "VTool USB (iOS)"),
+            URLQueryItem(name: "device", value: model.lowercased().contains("ipad") ? "iPad" : "iPhone"),
+            URLQueryItem(name: "model", value: model),
+            URLQueryItem(name: "ios", value: IOSVersionPolicy.versionLabel),
+            URLQueryItem(name: "serial", value: sn),
+            URLQueryItem(name: "udid", value: udid)
         ]
-        guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return false }
+        guard let body = comps.percentEncodedQuery?.data(using: .utf8) else { return false }
         request.httpBody = body
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
             guard (200..<300).contains(code) else { return false }
             let bodyText = String(data: data, encoding: .utf8) ?? ""
-            return bodyText.contains("\"ok\":true") || bodyText.contains("\"ok\": true")
+            return bodyText.contains("\"ok\":true") || bodyText.contains("\"ok\": true") || bodyText.lowercased().contains("ok")
         } catch {
             return false
         }
