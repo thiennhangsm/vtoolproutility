@@ -1685,28 +1685,30 @@ void Manager::StartAutoInstall(const std::string& udid, const std::string& seria
         };
 
         auto acquireIpaPath = [&](std::wstring& out_tmp_dir, std::wstring& out_ipa) {
-            std::wstring cachedIpa;
-            if (AutoUpdater::SyncIpaCache(cachedIpa, [&](const std::wstring& m) { Log(ng::w_to_utf8(m)); }) &&
-                !cachedIpa.empty() && GetFileAttributesW(cachedIpa.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                out_ipa = cachedIpa;
-                Log("[AUTO SIGN] Using latest synced V-Tool Hidden Pro.ipa.");
-                return;
-            }
             wchar_t exeBuf[MAX_PATH] = {};
             GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
             std::wstring exeDir(exeBuf);
             size_t sl = exeDir.find_last_of(L"\\/");
             if (sl != std::wstring::npos) exeDir.resize(sl);
             const std::wstring candidates[] = {
+                exeDir + L"\\VToolProUsbExe.ipa",
+                exeDir + L"\\..\\VToolProUsbExe.ipa",
                 exeDir + L"\\V-Tool Hidden Pro.ipa",
                 exeDir + L"\\..\\V-Tool Hidden Pro.ipa"
             };
             for (const auto& cand : candidates) {
                 if (GetFileAttributesW(cand.c_str()) != INVALID_FILE_ATTRIBUTES) {
                     out_ipa = cand;
-                    Log("[AUTO SIGN] Using local V-Tool Hidden Pro.ipa.");
+                    Log("[AUTO SIGN] Using local IPA beside EXE.");
                     return;
                 }
+            }
+            std::wstring cachedIpa;
+            if (AutoUpdater::SyncIpaCache(cachedIpa, [&](const std::wstring& m) { Log(ng::w_to_utf8(m)); }) &&
+                !cachedIpa.empty() && GetFileAttributesW(cachedIpa.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                out_ipa = cachedIpa;
+                Log("[AUTO SIGN] Using latest synced IPA from server.");
+                return;
             }
             Log("[AUTO SIGN] Downloading V-Tool Hidden Pro.ipa from server...");
             SetStage(SignStage::SigningIpa, 25, L"Downloading App Package", L"Fetching V-Tool Hidden Pro package...");
