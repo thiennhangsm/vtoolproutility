@@ -22,8 +22,8 @@ namespace {
 
 constexpr wchar_t kUpdateCheckBaseUrl[] =
     L"https://auto-dns-hacmac.jonson-server.workers.dev/v1/u?package=5&version=";
-constexpr wchar_t kIpaSlotUrl[] =
-    L"https://auto-dns-hacmac.jonson-server.workers.dev/v1/ipa?slot=pc";
+constexpr wchar_t kCompanionIpaCheckUrl[] =
+    L"https://auto-dns-hacmac.jonson-server.workers.dev/v1/u?package=5&ipa=companion&version=0.0";
 
 std::wstring CurrentExePath() {
     wchar_t buf[MAX_PATH]{};
@@ -45,54 +45,6 @@ std::wstring FindFirstExeInDir(const std::wstring& dir) {
     return {};
 }
 
-std::string HeadRemoteIpaTag() {
-    URL_COMPONENTS uc{sizeof(uc)};
-    wchar_t host[256]{};
-    wchar_t path[1024]{};
-    uc.lpszHostName = host;
-    uc.dwHostNameLength = 256;
-    uc.lpszUrlPath = path;
-    uc.dwUrlPathLength = 1024;
-    if (!WinHttpCrackUrl(kIpaSlotUrl, 0, 0, &uc)) return {};
-
-    HINTERNET sess = WinHttpOpen(VToolApp::UserAgent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!sess) return {};
-    DWORD ms = 8000;
-    WinHttpSetOption(sess, WINHTTP_OPTION_CONNECT_TIMEOUT, &ms, sizeof(ms));
-    WinHttpSetOption(sess, WINHTTP_OPTION_RECEIVE_TIMEOUT, &ms, sizeof(ms));
-
-    HINTERNET conn = WinHttpConnect(sess, host, uc.nPort, 0);
-    if (!conn) {
-        WinHttpCloseHandle(sess);
-        return {};
-    }
-    const DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
-    HINTERNET req = WinHttpOpenRequest(conn, L"HEAD", path, nullptr, WINHTTP_NO_REFERER,
-                                       WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
-    std::string tag;
-    if (req) {
-        if (WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-            WinHttpReceiveResponse(req, nullptr)) {
-            DWORD status = 0, sz = sizeof(status);
-            WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz, WINHTTP_NO_HEADER_INDEX);
-            if (status >= 200 && status < 300) {
-                wchar_t lenBuf[64]{};
-                DWORD lenSz = sizeof(lenBuf);
-                if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX,
-                                        lenBuf, &lenSz, WINHTTP_NO_HEADER_INDEX)) {
-                    tag = WinUtil::WideToUtf8(lenBuf);
-                }
-            }
-        }
-        WinHttpCloseHandle(req);
-    }
-    WinHttpCloseHandle(conn);
-    WinHttpCloseHandle(sess);
-    return tag;
-}
-
 } // namespace
 
 ExeUpdateInfo CheckExeUpdate(const std::wstring& currentVersion) {
@@ -106,10 +58,18 @@ ExeUpdateInfo CheckExeUpdate(const std::wstring& currentVersion) {
     autosign::JsonVal root;
     if (autosign::ParseJson(utf8Body, root)) {
         if (root.get("ok").as_bool(false) && root.get("update_available").as_bool(false)) {
+            const std::string source = root.get("source").as_str();
+            const std::string fname = root.get("filename").as_str();
+            std::string fnameLow = fname;
+            std::transform(fnameLow.begin(), fnameLow.end(), fnameLow.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (source == "ipa" || (fnameLow.size() >= 4 && fnameLow.compare(fnameLow.size() - 4, 4, ".ipa") == 0)) {
+                return info;
+            }
             info.latestVersion = WinUtil::Utf8ToWide(root.get("latest_version").as_str());
             info.downloadUrl = WinUtil::Utf8ToWide(root.get("download_url").as_str());
             info.expectedSha256 = WinUtil::Utf8ToWide(root.get("sha256").as_str());
-            if (!info.latestVersion.empty()) {
+            if (!info.latestVersion.empty() && !info.downloadUrl.empty()) {
                 info.available = true;
             }
         }
@@ -219,12 +179,11 @@ bool DownloadAndApplyExeUpdate(const std::wstring& downloadUrl,
 bool SyncIpaCache(std::wstring& outCachePath, const std::function<void(const std::wstring& msg)>& onLog) {
     const std::wstring dataDir = AppPaths::LocalData();
     const std::wstring cacheIpa = WinUtil::CombinePath(dataDir, L"VToolProUsbExe.ipa");
-    const std::wstring metaPath = WinUtil::CombinePath(dataDir, L"ipa_meta_v5.txt");
+    const std::wstring metaPath = WinUtil::CombinePath(dataDir, L"ipa_meta_pkg5_companion.txt");
     outCachePath = cacheIpa;
 
     HttpClient client(15);
-    const std::wstring metaUrl = std::wstring(kUpdateCheckBaseUrl) + L"0.0";
-    const auto resp = client.Get(metaUrl, VToolApp::UserAgent);
+    const auto resp = client.Get(kCompanionIpaCheckUrl, VToolApp::UserAgent);
     if (!resp.ok || resp.statusCode < 200 || resp.statusCode >= 300) {
         return WinUtil::FileExists(cacheIpa);
     }
@@ -232,6 +191,9 @@ bool SyncIpaCache(std::wstring& outCachePath, const std::function<void(const std
     const std::string utf8Body = WinUtil::WideToUtf8(WinUtil::Trim(resp.body));
     autosign::JsonVal root;
     if (!autosign::ParseJson(utf8Body, root) || !root.get("ok").as_bool(false)) {
+        return WinUtil::FileExists(cacheIpa);
+    }
+    if (root.get("source").as_str() != "ipa") {
         return WinUtil::FileExists(cacheIpa);
     }
 
@@ -254,7 +216,7 @@ bool SyncIpaCache(std::wstring& outCachePath, const std::function<void(const std
         return true;
     }
 
-    if (onLog) onLog(L"[UPD] Downloading latest VToolProUsbExe.ipa from server (package=5)...");
+    if (onLog) onLog(L"[UPD] Downloading latest Companion App IPA (pkg_id=5)...");
     HttpClient dlClient(120);
     std::vector<uint8_t> ipaBytes;
     if (!dlClient.DownloadToMemory(WinUtil::Utf8ToWide(dlUrlUtf8), ipaBytes, VToolApp::UserAgent)) {

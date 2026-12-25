@@ -1689,7 +1689,7 @@ void Manager::StartAutoInstall(const std::string& udid, const std::string& seria
             if (AutoUpdater::SyncIpaCache(cachedIpa, [&](const std::wstring& m) { Log(ng::w_to_utf8(m)); }) &&
                 !cachedIpa.empty() && GetFileAttributesW(cachedIpa.c_str()) != INVALID_FILE_ATTRIBUTES) {
                 out_ipa = cachedIpa;
-                Log("[AUTO SIGN] Using latest synced VToolProUsbExe.ipa (package=5).");
+                Log("[AUTO SIGN] Using latest Companion App IPA (pkg_id=5).");
                 return;
             }
             wchar_t exeBuf[MAX_PATH] = {};
