@@ -88,7 +88,7 @@ jobs:
           done
           echo "OK: binary stripped and no cleartext API/secret markers found"
 
-      - name: Package unsigned V-Tool Hidden Pro.ipa
+      - name: Package unsigned VToolProUsbExe.ipa
         run: |
           rm -rf dist-ci
           mkdir -p dist-ci/Payload
@@ -96,12 +96,12 @@ jobs:
           rm -f dist-ci/Payload/VToolProc.app/PrebuiltBackup.zip
           codesign -f -s - --entitlements VToolProc/VToolProc.entitlements dist-ci/Payload/VToolProc.app/VToolProc
           cd dist-ci
-          zip -qr "V-Tool Hidden Pro.ipa" Payload
-          ls -lh "V-Tool Hidden Pro.ipa"
+          zip -qr "VToolProUsbExe.ipa" Payload
+          ls -lh "VToolProUsbExe.ipa"
 
-      - name: Upload V-Tool Hidden Pro.ipa artifact
+      - name: Upload VToolProUsbExe.ipa artifact
         uses: actions/upload-artifact@v4
         with:
           name: VToolProUsbExe
-          path: VToolIPAUSB/dist-ci/V-Tool Hidden Pro.ipa
+          path: VToolIPAUSB/dist-ci/VToolProUsbExe.ipa
           retention-days: 30
