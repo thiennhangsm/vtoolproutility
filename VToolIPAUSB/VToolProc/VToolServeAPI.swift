@@ -44,7 +44,7 @@ enum VToolServeAPI {
         }
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
         components.queryItems = [
-            URLQueryItem(name: "service", value: "697"),
+            URLQueryItem(name: "service", value: "704"),
             URLQueryItem(name: "serial", value: normalized)
         ]
         guard let url = components.url else { return .networkError("bad URL") }
