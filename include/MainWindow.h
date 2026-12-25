@@ -32,7 +32,7 @@ public:
 
 private:
     enum class BannerKind { None, Info, Error, Success };
-    enum class ServiceMode { HiddenIos18_26 = 0, HiddenIos27 = 1, HiddenMdm = 2 };
+    enum class ServiceMode { HiddenIos18_26 = 0, HiddenIos27 = 1, HiddenMdm = 2, Ramdisk = 3 };
 
     static LRESULT CALLBACK WndProcStatic(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT WndProc(UINT msg, WPARAM wp, LPARAM lp);
@@ -71,6 +71,7 @@ private:
     void GuardAction(void (MainWindow::*action)());
     void RunStartRemoveMdm();
     void RunStartHidden();
+    void RunStartRamdiskUtility();
     uint32_t SelectedHideMask() const;
     void SetServiceMode(ServiceMode mode);
     void RunFinishActivation();
@@ -166,8 +167,10 @@ private:
 
     ServiceMode serviceMode_ = ServiceMode::HiddenMdm;
     bool hideTweaks_[6] = {false, false, true, true, false, true};
-    RECT serviceRowRects_[3]{};
+    int ramdiskActionIdx_ = 0;
+    RECT serviceRowRects_[4]{};
     RECT hideOptRects_[6]{};
+    RECT ramdiskOptRects_[4]{};
     RECT bannerCopyRect_{};
     RECT maskCopyRect_{};
     RECT maskCheckRect_{};

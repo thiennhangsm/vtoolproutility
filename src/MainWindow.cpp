@@ -248,10 +248,18 @@ struct ServiceCardInfo {
     const wchar_t* desc;
 };
 
-const ServiceCardInfo kServiceCards[3] = {
+const ServiceCardInfo kServiceCards[4] = {
     {RGB(37, 99, 235), L"Hidden iOS 18 - 26", L"Standard USB Mode \u2014 Direct Connection"},
     {RGB(124, 58, 237), L"Hidden iOS 27+", L"Extended USB Mode \u2014 Companion App"},
     {RGB(234, 88, 12), L"Hidden MDM", L"Profile Sync Mode \u2014 USB Configuration"},
+    {RGB(14, 165, 233), L"RAMDISK", L"Device Diagnostics \u2014 USB & Maintenance"},
+};
+
+const wchar_t* kRamdiskOptTitles[4] = {
+    L"Read Device Info",
+    L"Reboot Device",
+    L"Check USB & Trust",
+    L"Clear Session Cache",
 };
 
 const wchar_t* kHideOptTitles[6] = {
@@ -383,8 +391,10 @@ void MainWindow::LayoutUi() {
     const int btnY = h - 16 - btnH;
     const int statusY = btnY - 10 - 32 - 12 - 6 - 20;
     const int devCardY = kHeaderH + 12;
-    const bool showHideOpts = (serviceMode_ != ServiceMode::HiddenMdm);
-    const int optsReserve = showHideOpts ? 72 : 0;
+    const bool showHideOpts =
+        (serviceMode_ == ServiceMode::HiddenIos18_26 || serviceMode_ == ServiceMode::HiddenIos27);
+    const bool showActionOpts = showHideOpts || (serviceMode_ == ServiceMode::Ramdisk);
+    const int optsReserve = showActionOpts ? 72 : 0;
     const int devCardH = std::max(156, statusY - 14 - optsReserve - devCardY);
     const int phoneAreaW = std::min(184, std::max(148, devCardH - 16));
     const int listX = rightX + phoneAreaW + 14;
@@ -614,8 +624,10 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 const std::wstring doneStatus =
                     serviceMode_ == ServiceMode::HiddenMdm
                         ? L"MDM Bypass completed!"
-                        : (serviceMode_ == ServiceMode::HiddenIos27 ? L"Hidden iOS 27+ completed!"
-                                                                    : L"Hidden iOS 18 - 26 completed!");
+                        : (serviceMode_ == ServiceMode::HiddenIos27
+                               ? L"Hidden iOS 27+ completed!"
+                               : (serviceMode_ == ServiceMode::Ramdisk ? L"RAMDISK utility completed!"
+                                                                       : L"Hidden iOS 18 - 26 completed!"));
                 SetProgress(100, doneStatus.c_str());
             } else if (!lastErrorStatus_.empty()) {
                 SetProgress(step1Done_ ? 75 : 0, lastErrorStatus_.c_str());
@@ -638,8 +650,10 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             const std::wstring doneStatus =
                 serviceMode_ == ServiceMode::HiddenMdm
                     ? L"MDM Bypass completed!"
-                    : (serviceMode_ == ServiceMode::HiddenIos27 ? L"Hidden iOS 27+ completed!"
-                                                                : L"Hidden iOS 18 - 26 completed!");
+                    : (serviceMode_ == ServiceMode::HiddenIos27
+                           ? L"Hidden iOS 27+ completed!"
+                           : (serviceMode_ == ServiceMode::Ramdisk ? L"RAMDISK utility completed!"
+                                                                   : L"Hidden iOS 18 - 26 completed!"));
             SetProgress(100, doneStatus.c_str());
             RefreshBanner();
             DeviceSnapshot snap = runSnap_.value_or(lastSnap_.value_or(DeviceSnapshot{}));
@@ -649,6 +663,10 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 TelegramNotify::NotifyMdmSuccess(snap);
                 dlgHeading = L"MDM Bypass Completed";
                 dlgBody = L"MDM profile bypassed successfully.\r\nKeep Wi-Fi OFF until Setup Assistant finishes.";
+            } else if (serviceMode_ == ServiceMode::Ramdisk) {
+                dlgHeading = std::wstring(kRamdiskOptTitles[std::clamp(ramdiskActionIdx_, 0, 3)]) + L" Completed";
+                dlgBody = lastCompletedSummary_.empty() ? L"Device utility completed successfully."
+                                                        : lastCompletedSummary_;
             } else {
                 const std::wstring opts = lastCompletedSummary_.empty() ? SelectedHideSummary() : lastCompletedSummary_;
                 dlgHeading = (serviceMode_ == ServiceMode::HiddenIos27) ? L"Hidden iOS 27+ Completed"
@@ -967,12 +985,14 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
     const float animT = std::chrono::duration<float>(std::chrono::steady_clock::now() - animStart_).count();
     const float pulse = (std::sinf(animT * 4.5f) + 1.0f) * 0.5f;
 
-    const COLORREF softTints[3] = {RGB(239, 246, 255), RGB(245, 243, 255), RGB(255, 247, 237)};
-    const wchar_t* shortSubs[3] = {L"Standard USB Mode", L"Companion App Mode", L"Profile Sync Mode"};
+    const COLORREF softTints[4] = {RGB(239, 246, 255), RGB(245, 243, 255), RGB(255, 247, 237),
+                                   RGB(240, 249, 255)};
+    const wchar_t* shortSubs[4] = {L"Standard USB Mode", L"Companion App Mode", L"Profile Sync Mode",
+                                   L"Diagnostics & USB"};
 
     const int sRowH = 54;
     const int sGap = 8;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         const int sx = 12;
         const int sy = 96 + i * (sRowH + sGap);
         const int sw = kSidebarW - 24;
@@ -1012,27 +1032,6 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
         g.DrawString(shortSubs[i], -1, &fSub, Gdiplus::PointF((float)(sx + 26), (float)(sy + 28)), &bSecondary);
     }
 
-    // Sidebar Bottom: Compact Light Device Summary Card
-    {
-        const int sumH = 74;
-        const int sumY = bodyH - 14 - sumH;
-        Gdiplus::Rect sumR(12, sumY, kSidebarW - 25, sumH - 1);
-        FillRounded(g, sumR, 10, Theme::CardBgLight());
-        StrokeRounded(g, sumR, 10, Theme::CardBorder());
-        g.DrawString(L"DEVICE", -1, &fSecHdr, Gdiplus::PointF(24.0f, (float)(sumY + 9)), &bMuted);
-
-        const std::wstring sumLine =
-            deviceConnected_ ? (valModel_ + L"  ·  iOS " + valIos_) : L"No USB Device";
-        g.DrawString(sumLine.c_str(), -1, &fRowVal,
-                     Gdiplus::RectF(24.0f, (float)(sumY + 26), (float)(kSidebarW - 48), 18.0f), &fmtLeft, &bPrimary);
-
-        Gdiplus::SolidBrush stDot(Theme::ToGdi(deviceConnected_ ? Theme::Green() : Theme::TextMuted()));
-        g.FillEllipse(&stDot, 24, sumY + 51, 7, 7);
-        Gdiplus::SolidBrush stTxt(Theme::ToGdi(deviceConnected_ ? Theme::Green() : Theme::TextSecondary()));
-        g.DrawString(valStatus_.c_str(), -1, &fSub,
-                     Gdiplus::RectF(36.0f, (float)(sumY + 46), (float)(kSidebarW - 60), 18.0f), &fmtLeft, &stTxt);
-    }
-
     // 3. Right Main Top Bar
     const int curIdx = static_cast<int>(serviceMode_);
     g.FillRectangle(&sideBrush, kSidebarW + 1, 0, w - kSidebarW - 1, kHeaderH);
@@ -1069,8 +1068,10 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
     const int statusY = progY - 20;
 
     const int devCardY = kHeaderH + 12;
-    const bool showHideOpts = (serviceMode_ != ServiceMode::HiddenMdm);
-    const int optsReserve = showHideOpts ? 72 : 0;
+    const bool showHideOpts =
+        (serviceMode_ == ServiceMode::HiddenIos18_26 || serviceMode_ == ServiceMode::HiddenIos27);
+    const bool showRamdiskOpts = (serviceMode_ == ServiceMode::Ramdisk);
+    const int optsReserve = (showHideOpts || showRamdiskOpts) ? 72 : 0;
     const int devCardH = std::max(156, statusY - 14 - optsReserve - devCardY);
     Gdiplus::Rect devCard(rightX, devCardY, rightW - 1, devCardH - 1);
     FillRounded(g, devCard, 12, Theme::CardBg());
@@ -1141,8 +1142,38 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
                          Gdiplus::RectF((float)(ox + 22), (float)oy, (float)(oColW - 26), (float)optRowH), &fmtLeft,
                          &oTxt);
         }
+    } else if (showRamdiskOpts) {
+        for (int i = 0; i < 6; ++i) hideOptRects_[i] = RECT{};
+        const int optTop = devCardY + devCardH + 10;
+        const int optsH = 60;
+        const int colGap = 8;
+        const int rowGap = 8;
+        const int rColW = (rightW - colGap) / 2;
+        const int optRowH = (optsH - rowGap) / 2;
+        Gdiplus::Font fOpt(L"Segoe UI Semibold", 8.4f, Gdiplus::FontStyleBold);
+        for (int i = 0; i < 4; ++i) {
+            const int col = i % 2;
+            const int row = i / 2;
+            const int ox = rightX + col * (rColW + colGap);
+            const int oy = optTop + row * (optRowH + rowGap);
+            ramdiskOptRects_[i] = RECT{ox, oy, ox + rColW, oy + optRowH};
+            const bool locked = IsSerialLocked();
+            const bool on = !locked && (ramdiskActionIdx_ == i);
+            Gdiplus::Rect oR(ox, oy, rColW - 1, optRowH - 1);
+            FillRounded(g, oR, 8,
+                        locked ? Theme::BtnFace() : (on ? RGB(224, 242, 254) : Theme::CardBg()));
+            StrokeRounded(g, oR, 8, on ? RGB(14, 165, 233) : Theme::CardBorder(), on ? 1.2f : 1.0f);
+            Gdiplus::SolidBrush oDot(Theme::ToGdi(on ? RGB(14, 165, 233) : Theme::TextMuted()));
+            g.FillEllipse(&oDot, ox + 12, oy + (optRowH - 7) / 2, 7, 7);
+            Gdiplus::SolidBrush oTxt(
+                Theme::ToGdi(locked ? Theme::TextMuted() : (on ? RGB(3, 105, 161) : Theme::TextSecondary())));
+            g.DrawString(kRamdiskOptTitles[i], -1, &fOpt,
+                         Gdiplus::RectF((float)(ox + 26), (float)oy, (float)(rColW - 32), (float)optRowH), &fmtLeft,
+                         &oTxt);
+        }
     } else {
         for (int i = 0; i < 6; ++i) hideOptRects_[i] = RECT{};
+        for (int i = 0; i < 4; ++i) ramdiskOptRects_[i] = RECT{};
     }
 
     // 6. Bottom Progress, Banner & Action Row
@@ -1332,6 +1363,9 @@ void MainWindow::DrawStartButton(Gdiplus::Graphics& g, const RECT& rc, bool hove
         } else if (serviceMode_ == ServiceMode::HiddenIos27) {
             c1 = hover ? Gdiplus::Color(255, 139, 92, 246) : Gdiplus::Color(255, 124, 58, 237);
             c2 = hover ? Gdiplus::Color(255, 109, 40, 217) : Gdiplus::Color(255, 91, 33, 182);
+        } else if (serviceMode_ == ServiceMode::Ramdisk) {
+            c1 = hover ? Gdiplus::Color(255, 56, 189, 248) : Gdiplus::Color(255, 14, 165, 233);
+            c2 = hover ? Gdiplus::Color(255, 14, 165, 233) : Gdiplus::Color(255, 2, 132, 199);
         }
         FillRoundedGradient(g, r, 10, c1, c2);
     } else {
@@ -1509,6 +1543,10 @@ void MainWindow::RefreshBanner() {
             SetBanner(BannerKind::Info,
                       opts.empty() ? L"Syncing Hidden iOS 27+ \x2014 keep USB & VTool USB app open"
                                    : L"Syncing (" + opts + L") \x2014 keep USB & VTool USB app open");
+        } else if (serviceMode_ == ServiceMode::Ramdisk) {
+            SetBanner(BannerKind::Info,
+                      std::wstring(L"Running ") + kRamdiskOptTitles[std::clamp(ramdiskActionIdx_, 0, 3)] +
+                          L" \x2014 keep USB connected");
         } else {
             SetBanner(BannerKind::Info, L"Bypassing MDM profile \x2014 keep USB connected, do not unplug");
         }
@@ -1524,6 +1562,10 @@ void MainWindow::RefreshBanner() {
             SetBanner(BannerKind::Success,
                       doneOpts.empty() ? L"Hidden iOS 27+ completed \x2014 device restarting"
                                        : L"Applied (" + doneOpts + L") \x2014 iOS 27+ completed!");
+        } else if (serviceMode_ == ServiceMode::Ramdisk) {
+            SetBanner(BannerKind::Success,
+                      std::wstring(kRamdiskOptTitles[std::clamp(ramdiskActionIdx_, 0, 3)]) +
+                          L" completed successfully!");
         } else {
             SetBanner(BannerKind::Success, L"MDM Bypass completed \x2014 keep Wi-Fi OFF until Setup Assistant finishes");
         }
@@ -1551,6 +1593,9 @@ void MainWindow::RefreshBanner() {
             SetBanner(BannerKind::Success, L"Serial authorized \x2014 Ready for Hidden iOS 18 - 26 (Direct USB)");
         } else if (serviceMode_ == ServiceMode::HiddenIos27) {
             SetBanner(BannerKind::Success, L"Serial authorized \x2014 Install & open VTool USB app, then click Start Now");
+        } else if (serviceMode_ == ServiceMode::Ramdisk) {
+            SetBanner(BannerKind::Success,
+                      std::wstring(L"Serial authorized \x2014 Select a RAMDISK utility and click Start Now"));
         } else {
             SetBanner(BannerKind::Success, L"Serial authorized \x2014 Ready to bypass MDM profile via USB");
         }
@@ -1669,7 +1714,8 @@ void MainWindow::UpdateDeviceUi(const DeviceSnapshot& snap, bool verbose) {
         }
     }
 
-    if (!busy_ && !autosign::Manager::Instance().IsBusy() && serviceMode_ != ServiceMode::HiddenMdm) {
+    if (!busy_ && !autosign::Manager::Instance().IsBusy() &&
+        (serviceMode_ == ServiceMode::HiddenIos18_26 || serviceMode_ == ServiceMode::HiddenIos27)) {
         const int iosMajor = ToolPaths::MajorIosVersion(snap.productVersion);
         if (iosMajor >= 27 && serviceMode_ != ServiceMode::HiddenIos27) {
             serviceMode_ = ServiceMode::HiddenIos27;
@@ -1925,6 +1971,9 @@ void MainWindow::SetServiceMode(ServiceMode mode) {
         SetProgress(0, L"Hidden iOS 18 - 26 ready \x2014 Direct USB (no app needed)");
     } else if (mode == ServiceMode::HiddenIos27) {
         SetProgress(0, L"Hidden iOS 27+ ready \x2014 Install App, Trust, then Start Now");
+    } else if (mode == ServiceMode::Ramdisk) {
+        SetProgress(0, deviceConnected_ ? L"RAMDISK utility ready \x2014 Select action & Start Now"
+                                      : L"Waiting for device...");
     } else {
         SetProgress(0, deviceConnected_ ? L"Hidden MDM ready \x2014 Click Start Now" : L"Waiting for device...");
     }
@@ -1969,16 +2018,25 @@ void MainWindow::OnLButtonDown(int x, int y) {
         return;
     }
     if (IsSerialLocked()) return;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         if (PtInRect(&serviceRowRects_[i], pt)) {
             SetServiceMode(static_cast<ServiceMode>(i));
             return;
         }
     }
-    if (serviceMode_ != ServiceMode::HiddenMdm) {
+    if (serviceMode_ == ServiceMode::HiddenIos18_26 || serviceMode_ == ServiceMode::HiddenIos27) {
         for (int i = 0; i < 6; ++i) {
             if (PtInRect(&hideOptRects_[i], pt)) {
                 hideTweaks_[i] = !hideTweaks_[i];
+                RedrawUi();
+                return;
+            }
+        }
+    } else if (serviceMode_ == ServiceMode::Ramdisk) {
+        for (int i = 0; i < 4; ++i) {
+            if (PtInRect(&ramdiskOptRects_[i], pt)) {
+                ramdiskActionIdx_ = i;
+                RefreshBanner();
                 RedrawUi();
                 return;
             }
@@ -2043,6 +2101,9 @@ void MainWindow::StartRemoveMdmClicked() {
     if (serviceMode_ == ServiceMode::HiddenMdm) {
         SetProgress(2, L"Starting MDM Bypass...");
         GuardAction(&MainWindow::RunStartRemoveMdm);
+    } else if (serviceMode_ == ServiceMode::Ramdisk) {
+        SetProgress(5, kRamdiskOptTitles[std::clamp(ramdiskActionIdx_, 0, 3)]);
+        GuardAction(&MainWindow::RunStartRamdiskUtility);
     } else {
         if (SelectedHideMask() == 0) {
             PostErrorStatus(L"Select at least one Hidden option before starting");
@@ -2150,6 +2211,59 @@ void MainWindow::RunStartHidden() {
                             ? L"Process incomplete - keep VTool USB app open & retry"
                             : L"Process incomplete - keep USB connected & retry");
     }
+}
+
+void MainWindow::RunStartRamdiskUtility() {
+    const int action = std::clamp(ramdiskActionIdx_, 0, 3);
+    if (action == 3) {
+        SetProgress(35, L"Cleaning temporary session cache...");
+        KillLingeringRestoreTools();
+        CleanStagingFolder();
+        if (cancelRequested_) return;
+        step2Done_ = true;
+        step3Done_ = true;
+        lastCompletedSummary_ = L"Temporary session cache and lingering background tools cleared.";
+        SetProgress(100, L"Clear Session Cache completed!");
+        if (hwnd_) PostMessageW(hwnd_, WM_APP_FINISH_POPUP, 0, 0);
+        return;
+    }
+
+    SetProgress(20, L"Querying connected USB device...");
+    DeviceSnapshot snap = QueryDeviceSnapshot();
+    if (!snap.connected || snap.udid.empty()) {
+        PostErrorStatus(L"No iPhone detected - unlock & tap Trust This Computer");
+        return;
+    }
+    runSnap_ = snap;
+    SetProgress(40, L"Verifying device license...");
+    if (!EnsureSerialAuthorized(snap) || cancelRequested_) return;
+
+    if (action == 0) {
+        SetProgress(75, L"Reading device diagnostics...");
+        lastCompletedSummary_ =
+            L"Model: " + DisplayValue(snap.friendlyModelName) + L"\r\n" +
+            L"iOS: " + DisplayValue(snap.productVersion) +
+            L"   |   Status: " + DisplayValue(snap.activationState) + L"\r\n" +
+            L"Serial: " + DisplayValue(snap.serialNumber) +
+            L"   |   ECID: " + DisplayValue(snap.ecid);
+    } else if (action == 1) {
+        SetProgress(70, L"Restarting connected device...");
+        RebootDevice(L"user request");
+        if (cancelRequested_) return;
+        lastCompletedSummary_ = L"Reboot command sent to device successfully.";
+    } else {
+        SetProgress(70, L"Checking USB pairing & trust...");
+        if (!DeviceUsbReachable(snap.udid)) {
+            PostErrorStatus(L"USB pairing check failed - unlock & tap Trust This Computer");
+            return;
+        }
+        lastCompletedSummary_ = L"USB connection and Trust pairing verified OK.";
+    }
+
+    step2Done_ = true;
+    step3Done_ = true;
+    SetProgress(100, (std::wstring(kRamdiskOptTitles[action]) + L" completed!").c_str());
+    if (hwnd_) PostMessageW(hwnd_, WM_APP_FINISH_POPUP, 0, 0);
 }
 
 void MainWindow::GuardAction(void (MainWindow::*action)()) {
