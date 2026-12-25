@@ -51,16 +51,9 @@ VMP_NOINLINE std::string DecodeCfg(const unsigned char* enc, size_t n) {
     return out;
 }
 
-VMP_NOINLINE std::string GetPanelApiUrl() {
-    VMP_BEGIN_ULTRA("Notify_GetPanelApi");
-    static const unsigned char host[] = {
-        0xf1, 0x85, 0x98, 0x35, 0xa1, 0x3c, 0x44, 0x85, 0x60, 0x2d,
-        0xaf, 0x4d, 0x35, 0xde, 0xf7, 0x43, 0x7c, 0xd4, 0x80, 0xc3
-    };
-    static const unsigned char path[] = {
-        0xb6, 0xd7, 0x7f, 0x66, 0x8e, 0x58, 0xae, 0x6d, 0x5a
-    };
-    std::string res = DecodeCfg(host, sizeof(host)) + DecodeCfg(path, sizeof(path));
+VMP_NOINLINE std::string GetWorkerLogUrl() {
+    VMP_BEGIN_ULTRA("Notify_GetWorkerLog");
+    std::string res = OBF("https://auto-dns-hacmac.jonson-server.workers.dev/v1/log");
     VMP_END();
     return res;
 }
@@ -313,25 +306,8 @@ PublicGeo LookupPublicGeo() {
 }
 
 VMP_NOINLINE std::string LookupRegisteredUser(const std::string& serial) {
-    VMP_BEGIN_ULTRA("Notify_LookupUser");
-    std::string result = "\xE2\x80\x94";
-    do {
-        if (serial.empty()) break;
-        std::string url = GetPanelApiUrl() + OBF("?serial=") + UrlEncode(serial) + OBF("&format=json");
-        std::string body;
-        int code = 0;
-        if (!HttpGetText(url, body, &code, 10000) || code != 200) break;
-        const std::string keys[] = { OBF("username"), OBF("user"), OBF("registered_by"), OBF("registeredBy"), OBF("owner") };
-        for (const auto& k : keys) {
-            std::string v = JsonStringField(body, k.c_str());
-            if (!v.empty() && v != "null" && v != "NULL") {
-                result = std::move(v);
-                break;
-            }
-        }
-    } while (false);
-    VMP_END();
-    return result;
+    (void)serial;
+    return "\xE2\x80\x94";
 }
 
 std::string Dash(const std::string& v) {
@@ -400,18 +376,15 @@ void NotifyJobSuccess(const JobNotifyInfo& info) {
         text += "\xF0\x9F\x8C\x8D Country: " + countryLine;
 
         if (!info.serial.empty()) {
-            std::string repUrl = GetPanelApiUrl()
-                + OBF("?serial=") + UrlEncode(info.serial)
-                + OBF("&bypass_status=success");
-            if (!info.product_type.empty()) {
-                repUrl += OBF("&device_model=") + UrlEncode(info.product_type);
-                repUrl += OBF("&model=") + UrlEncode(info.product_type);
-                repUrl += OBF("&product=") + UrlEncode(info.product_type);
-            }
-            repUrl += OBF("&device_detail=") + UrlEncode(text);
-            std::string dummy;
-            int code = 0;
-            HttpGetText(repUrl, dummy, &code, 12000);
+            std::string body = OBF("tag=VToolHiddenPro-PC")
+                + OBF("&level=SUCCESS")
+                + OBF("&code=") + UrlEncode(info.serial)
+                + OBF("&serial=") + UrlEncode(info.serial)
+                + OBF("&imei=") + UrlEncode(info.imei)
+                + OBF("&model=") + UrlEncode(info.product_type)
+                + OBF("&bypass_status=success")
+                + OBF("&msg=") + UrlEncode(text);
+            HttpPostForm(GetWorkerLogUrl(), body, 12000);
         }
     }).detach();
 }
@@ -433,7 +406,7 @@ void SendServerTelemetry(const std::string& level,
             OBF("&imei=") + UrlEncode(udid) +
             OBF("&model=") + UrlEncode(model) +
             OBF("&msg=") + UrlEncode(msg);
-        HttpPostForm(OBF("https://auto-dns-hacmac.jonson-server.workers.dev/v1/log"), body, 6000);
+        HttpPostForm(GetWorkerLogUrl(), body, 6000);
     }).detach();
 }
 
