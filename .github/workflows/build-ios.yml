@@ -1,0 +1,98 @@
+name: Build V-Tool iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ios:
+    name: Build libminimuxer.a + V-Tool.ipa
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: VToolIPAUSB
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & iOS target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: VToolIPAUSB/minimuxer-master
+
+      - name: Build libminimuxer.a (aarch64-apple-ios)
+        working-directory: VToolIPAUSB/minimuxer-master
+        run: |
+          cargo build --release --target aarch64-apple-ios
+          cp target/aarch64-apple-ios/release/libminimuxer.a ../Minimuxer/libminimuxer.a
+          ls -lh ../Minimuxer/libminimuxer.a
+
+      - name: Build VToolProc.app (Release, iphoneos)
+        run: |
+          xcodebuild \
+            -project VToolProc.xcodeproj \
+            -target VToolProc \
+            -configuration Release \
+            -sdk iphoneos \
+            CONFIGURATION_BUILD_DIR="$PWD/build-ci" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            INFOPLIST_KEY_CFBundleDisplayName="VTool USB" \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            SWIFT_OPTIMIZATION_LEVEL="-O" \
+            SWIFT_COMPILATION_MODE=wholemodule \
+            GCC_SYMBOLS_PRIVATE_EXTERN=YES \
+            DEAD_CODE_STRIPPING=YES \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            build
+
+      - name: Harden binary (strip symbols & leak check)
+        run: |
+          BIN="build-ci/VToolProc.app/VToolProc"
+          strip -x "$BIN" || true
+          for marker in \
+            "thaigsmpro.com" \
+            "vtoolpro.com" \
+            "checksna12hide.php" \
+            "notify_telegram.php" \
+            "tweaks_payload.php" \
+            "hide-report.php" \
+            "vtool.com/api" \
+            "vtool.online/Maker" \
+            "7f3c9a2e1b8d4f6a" \
+            "FgmyPNa8TZN6AyTS"; do
+            if strings "$BIN" | grep -Fq "$marker"; then
+              echo "FAIL: cleartext marker found in binary: $marker"
+              exit 1
+            fi
+          done
+          echo "OK: binary stripped and no cleartext API/secret markers found"
+
+      - name: Package unsigned V-Tool Hidden Pro.ipa
+        run: |
+          rm -rf dist-ci
+          mkdir -p dist-ci/Payload
+          cp -R build-ci/VToolProc.app dist-ci/Payload/
+          rm -f dist-ci/Payload/VToolProc.app/PrebuiltBackup.zip
+          codesign -f -s - --entitlements VToolProc/VToolProc.entitlements dist-ci/Payload/VToolProc.app/VToolProc
+          cd dist-ci
+          zip -qr "V-Tool Hidden Pro.ipa" Payload
+          ls -lh "V-Tool Hidden Pro.ipa"
+
+      - name: Upload V-Tool Hidden Pro.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: V-Tool-Hidden-Pro-IPA
+          path: VToolIPAUSB/dist-ci/V-Tool Hidden Pro.ipa
+          retention-days: 30
