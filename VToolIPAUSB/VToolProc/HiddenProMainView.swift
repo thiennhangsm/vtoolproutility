@@ -65,7 +65,48 @@ final class UsbReceiverManager: ObservableObject {
 
     private var didAutoInit = false
     private var pollTimer: Timer?
+    private var progressTimer: Timer?
+    private var targetProgress: Double = 0.0
     private let pairingStore = PairingStore()
+
+    private func startSmoothProgress(initial: Double = 0.05) {
+        progressTimer?.invalidate()
+        syncProgress = initial
+        targetProgress = max(initial, 0.12)
+        let timer = Timer(timeInterval: 0.16, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isBusy else { return }
+                let cap = min(0.94, max(self.targetProgress, 0.12))
+                if self.syncProgress < cap {
+                    let delta = max(0.01, min(0.03, (cap - self.syncProgress) * 0.25))
+                    self.syncProgress = min(cap, self.syncProgress + delta)
+                } else if self.syncProgress < 0.90 {
+                    self.syncProgress = min(0.90, self.syncProgress + 0.004)
+                }
+                let pct = Int(round(self.syncProgress * 100))
+                let text = "Applying configuration (\(pct)%)..."
+                if self.bannerText != text {
+                    self.bannerText = text
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        progressTimer = timer
+    }
+
+    private func updateTargetProgress(_ value: Double) {
+        let clamped = min(0.94, max(0.0, value))
+        if clamped > targetProgress {
+            targetProgress = clamped
+        }
+    }
+
+    private func stopSmoothProgress(completed: Bool) {
+        progressTimer?.invalidate()
+        progressTimer = nil
+        targetProgress = completed ? 1.0 : 0.0
+        syncProgress = completed ? 1.0 : 0.0
+    }
 
     private init() {
         let injected = VToolServeConfig.injectedSerial ?? ""
@@ -573,23 +614,28 @@ final class UsbReceiverManager: ObservableObject {
 
     private func pollUsbInbox() async {
         guard !isBusy, let docs = docsURL else { return }
-        let fm = FileManager.default
+        let scanResult: ([String], UsbCommandPayload?, URL?) = await Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            let topFiles = (try? fm.contentsOfDirectory(atPath: docs.path)) ?? []
+            let payloadDir = docs.appendingPathComponent("Payloads", isDirectory: true)
+            let subFiles = (try? fm.contentsOfDirectory(atPath: payloadDir.path)) ?? []
+            let combinedList = (topFiles + subFiles.map { "Payloads/\($0)" }).sorted()
 
-        // Track visible files in Documents/
-        let topFiles = (try? fm.contentsOfDirectory(atPath: docs.path)) ?? []
-        let payloadDir = docs.appendingPathComponent("Payloads", isDirectory: true)
-        let subFiles = (try? fm.contentsOfDirectory(atPath: payloadDir.path)) ?? []
-        let combinedList = (topFiles + subFiles.map { "Payloads/\($0)" }).sorted()
-        if combinedList != usbFilesDetected {
-            usbFilesDetected = combinedList
+            let cmdUrl = docs.appendingPathComponent("usb_command.json")
+            if fm.fileExists(atPath: cmdUrl.path),
+               let cmdData = try? Data(contentsOf: cmdUrl),
+               let cmd = try? JSONDecoder().decode(UsbCommandPayload.self, from: cmdData) {
+                return (combinedList, cmd, cmdUrl)
+            }
+            return (combinedList, nil, nil)
+        }.value
+
+        if scanResult.0 != usbFilesDetected {
+            usbFilesDetected = scanResult.0
         }
 
-        // 1. Only execute when PC tool explicitly writes Documents/usb_command.json
-        let cmdUrl = docs.appendingPathComponent("usb_command.json")
-        if fm.fileExists(atPath: cmdUrl.path),
-           let cmdData = try? Data(contentsOf: cmdUrl),
-           let cmd = try? JSONDecoder().decode(UsbCommandPayload.self, from: cmdData) {
-            try? fm.removeItem(at: cmdUrl)
+        if let cmd = scanResult.1, let cmdUrl = scanResult.2 {
+            try? FileManager.default.removeItem(at: cmdUrl)
             await handleUsbCommand(cmd)
             return
         }
@@ -615,7 +661,7 @@ final class UsbReceiverManager: ObservableObject {
         }
         isBusy = true
         syncCompleted = false
-        syncProgress = 0.08
+        startSmoothProgress(initial: 0.05)
         syncStatusTitle = "Syncing Configuration..."
         syncStatusSubtitle = "Applying settings from PC. Do not unplug USB."
         showBanner = true
@@ -663,8 +709,7 @@ final class UsbReceiverManager: ObservableObject {
             log: { _ in },
             progress: { [weak self] pct, _ in
                 guard let self else { return }
-                self.syncProgress = min(0.92, max(self.syncProgress, pct))
-                self.bannerText = "Applying configuration (\(Int(round(self.syncProgress * 100)))%)..."
+                self.updateTargetProgress(pct)
             }
         )
 
@@ -676,31 +721,31 @@ final class UsbReceiverManager: ObservableObject {
                     log: { _ in },
                     progress: { [weak self] pct, _ in
                         guard let self else { return }
-                        self.syncProgress = min(0.92, max(self.syncProgress, pct))
-                        self.bannerText = "Applying configuration (\(Int(round(self.syncProgress * 100)))%)..."
+                        self.updateTargetProgress(pct)
                     }
                 )
             }
         }
 
         if (options.contains(.screenTime) || options.contains(.deleteAgent)) && !options.contains(.skipMDM) {
-            syncProgress = max(syncProgress, 0.94)
+            updateTargetProgress(0.94)
             await applyPartialActivationSetup(log: { _ in })
             ok = true
         }
-        // Clean up consumed USB payload files in Documents/ so pollUsbInbox does not re-apply them.
         if let docs = docsURL {
-            let fm = FileManager.default
-            for item in (try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? [] {
-                let name = item.lastPathComponent
-                if name != "vtool_usb.log" && name != "usb_result.json" && name != "Payloads" {
-                    try? fm.removeItem(at: item)
+            await Task.detached(priority: .utility) {
+                let fm = FileManager.default
+                for item in (try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? [] {
+                    let name = item.lastPathComponent
+                    if name != "vtool_usb.log" && name != "usb_result.json" && name != "Payloads" {
+                        try? fm.removeItem(at: item)
+                    }
                 }
-            }
+            }.value
         }
         isBusy = false
         syncCompleted = ok
-        syncProgress = ok ? 1.0 : 0.0
+        stopSmoothProgress(completed: ok)
         syncStatusTitle = ok ? "Configuration Applied" : "Sync Incomplete"
         syncStatusSubtitle = ok
             ? "Your device is restarting to finalize changes."
@@ -730,7 +775,7 @@ final class UsbReceiverManager: ObservableObject {
     private func deployIncomingUsbTargets(_ incoming: [(PayloadMenuDeployer.ResolvedTarget, URL)], label: String) async {
         isBusy = true
         syncCompleted = false
-        syncProgress = 0.10
+        startSmoothProgress(initial: 0.08)
         syncStatusTitle = "Syncing Configuration..."
         syncStatusSubtitle = "Applying settings from PC. Do not unplug USB."
         showBanner = true
@@ -746,8 +791,7 @@ final class UsbReceiverManager: ObservableObject {
                 log: { _ in },
                 progress: { [weak self] pct, _ in
                     guard let self else { return }
-                    self.syncProgress = min(0.95, max(self.syncProgress, pct))
-                    self.bannerText = "Applying configuration (\(Int(round(self.syncProgress * 100)))%)..."
+                    self.updateTargetProgress(pct)
                 }
             )
         }
@@ -758,7 +802,7 @@ final class UsbReceiverManager: ObservableObject {
 
         isBusy = false
         syncCompleted = ok
-        syncProgress = ok ? 1.0 : 0.0
+        stopSmoothProgress(completed: ok)
         syncStatusTitle = ok ? "Configuration Applied" : "Sync Incomplete"
         syncStatusSubtitle = ok
             ? "Your device is restarting to finalize changes."
@@ -817,7 +861,6 @@ struct HiddenProMainView: View {
     @State private var activeDialog: UsbDialog?
     @State private var disclaimerAccepted = false
     @State private var showRegistrationQR = false
-    @State private var spinRing = false
 
     private enum UsbDialog: Identifiable {
         case info(title: String, message: String)
@@ -886,7 +929,7 @@ struct HiddenProMainView: View {
 
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    AnimatedSvgLogoView()
+                    AnimatedSvgLogoView(paused: manager.isBusy)
                         .frame(width: 152, height: 46)
                     Spacer(minLength: 0)
                     HStack(spacing: 5) {
@@ -1034,52 +1077,11 @@ struct HiddenProMainView: View {
 
                 // Nordic Light Commercial Desktop Sync Hero Card (4 technical menus hidden)
                 VStack(spacing: 16) {
-                    ZStack {
-                        Circle()
-                            .stroke(UsbTheme.track, lineWidth: 5)
-                            .frame(width: 82, height: 82)
-
-                        Circle()
-                            .trim(from: 0, to: manager.syncCompleted ? 1.0 : (manager.isBusy ? max(0.08, manager.syncProgress) : 0.0))
-                            .stroke(
-                                LinearGradient(
-                                    colors: manager.syncCompleted
-                                        ? [UsbTheme.green, UsbTheme.green.opacity(0.7)]
-                                        : [UsbTheme.accent, UsbTheme.green],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                style: StrokeStyle(lineWidth: 5, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .frame(width: 82, height: 82)
-                            .animation(.easeInOut(duration: 0.35), value: manager.syncProgress)
-
-                        if manager.isBusy {
-                            Circle()
-                                .trim(from: 0, to: 0.28)
-                                .stroke(UsbTheme.accent.opacity(0.85), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                                .frame(width: 94, height: 94)
-                                .rotationEffect(.degrees(spinRing ? 360 : 0))
-                                .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spinRing)
-                                .onAppear { spinRing = true }
-                                .onDisappear { spinRing = false }
-                        }
-
-                        Circle()
-                            .fill((manager.syncCompleted ? UsbTheme.green : UsbTheme.accent).opacity(0.09))
-                            .frame(width: 68, height: 68)
-
-                        if manager.isBusy {
-                            Text("\(Int(round(manager.syncProgress * 100)))%")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundColor(UsbTheme.accent)
-                        } else {
-                            Image(systemName: manager.syncCompleted ? "checkmark.seal.fill" : "cable.connector")
-                                .font(.system(size: 26, weight: .semibold))
-                                .foregroundColor(manager.syncCompleted ? UsbTheme.green : UsbTheme.accent)
-                        }
-                    }
+                    SyncProgressRingView(
+                        progress: manager.syncProgress,
+                        isBusy: manager.isBusy,
+                        isCompleted: manager.syncCompleted
+                    )
 
                     VStack(spacing: 5) {
                         Text(manager.syncStatusTitle)
@@ -1108,7 +1110,7 @@ struct HiddenProMainView: View {
                                             )
                                         )
                                         .frame(width: max(8, geo.size.width * (manager.syncCompleted ? 1.0 : manager.syncProgress)), height: 6)
-                                        .animation(.easeInOut(duration: 0.3), value: manager.syncProgress)
+                                        .animation(.linear(duration: 0.16), value: manager.syncProgress)
                                 }
                             }
                             .frame(height: 6)
@@ -1119,7 +1121,7 @@ struct HiddenProMainView: View {
                                     .foregroundColor(UsbTheme.muted)
                                 Spacer()
                                 Text("\(Int(round((manager.syncCompleted ? 1.0 : manager.syncProgress) * 100)))%")
-                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
                                     .foregroundColor(manager.syncCompleted ? UsbTheme.green : UsbTheme.accent)
                             }
                         }
@@ -1410,7 +1412,73 @@ private struct SyncStepPill: View {
     }
 }
 
+private struct SyncProgressRingView: View {
+    let progress: Double
+    let isBusy: Bool
+    let isCompleted: Bool
+    @State private var spinning = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(UsbTheme.track, lineWidth: 5)
+                .frame(width: 82, height: 82)
+
+            Circle()
+                .trim(from: 0, to: isCompleted ? 1.0 : (isBusy ? max(0.05, progress) : 0.0))
+                .stroke(
+                    LinearGradient(
+                        colors: isCompleted
+                            ? [UsbTheme.green, UsbTheme.green.opacity(0.75)]
+                            : [UsbTheme.accent, UsbTheme.green],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .frame(width: 82, height: 82)
+                .animation(.linear(duration: 0.16), value: progress)
+
+            if isBusy {
+                Circle()
+                    .trim(from: 0, to: 0.25)
+                    .stroke(UsbTheme.accent.opacity(0.85), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .frame(width: 94, height: 94)
+                    .rotationEffect(.degrees(spinning ? 360 : 0))
+                    .animation(.linear(duration: 1.0).repeatForever(autoreverses: false), value: spinning)
+                    .onAppear { spinning = true }
+                    .onDisappear { spinning = false }
+            }
+
+            Circle()
+                .fill((isCompleted ? UsbTheme.green : UsbTheme.accent).opacity(0.09))
+                .frame(width: 68, height: 68)
+
+            if isBusy {
+                Text("\(Int(round(progress * 100)))%")
+                    .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundColor(UsbTheme.accent)
+            } else {
+                Image(systemName: isCompleted ? "checkmark.seal.fill" : "cable.connector")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundColor(isCompleted ? UsbTheme.green : UsbTheme.accent)
+            }
+        }
+        .drawingGroup()
+    }
+}
+
 private struct AnimatedSvgLogoView: UIViewRepresentable {
+    var paused: Bool = false
+
+    final class Coordinator {
+        var loaded = false
+        var lastPaused = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
         let wv = WKWebView(frame: .zero, configuration: cfg)
@@ -1423,12 +1491,21 @@ private struct AnimatedSvgLogoView: UIViewRepresentable {
             let html = """
             <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
             <style>html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;overflow:hidden;}
-            svg{width:94%;height:94%;display:block;}</style></head><body>\(svg)</body></html>
+            svg{width:94%;height:94%;display:block;}
+            body.paused *,body.paused{animation-play-state:paused !important;}</style></head><body>\(svg)</body></html>
             """
             wv.loadHTMLString(html, baseURL: nil)
+            context.coordinator.loaded = true
         }
         return wv
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        guard context.coordinator.loaded, context.coordinator.lastPaused != paused else { return }
+        context.coordinator.lastPaused = paused
+        let js = paused
+            ? "document.body.classList.add('paused');var s=document.querySelector('svg');if(s&&s.pauseAnimations)s.pauseAnimations();"
+            : "document.body.classList.remove('paused');var s=document.querySelector('svg');if(s&&s.unpauseAnimations)s.unpauseAnimations();"
+        uiView.evaluateJavaScript(js, completionHandler: nil)
+    }
 }
