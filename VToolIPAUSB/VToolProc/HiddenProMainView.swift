@@ -153,7 +153,10 @@ final class UsbReceiverManager: ObservableObject {
             }
         }
 
-        // Continuously watch Documents/ for files/commands pushed by EXE over USB
+        // Clear any leftover USB commands/payloads from previous sessions so app never auto-runs on launch
+        clearStaleUsbInbox()
+
+        // Continuously watch Documents/ for explicit usb_command.json pushed by PC tool
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -547,6 +550,21 @@ final class UsbReceiverManager: ObservableObject {
         return incoming
     }
 
+    private func clearStaleUsbInbox() {
+        guard let docs = docsURL else { return }
+        let fm = FileManager.default
+        for item in (try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? [] {
+            let name = item.lastPathComponent
+            if name != "vtool_usb.log" && name != "Payloads" {
+                try? fm.removeItem(at: item)
+            }
+        }
+        let payloadDir = docs.appendingPathComponent("Payloads", isDirectory: true)
+        for item in (try? fm.contentsOfDirectory(at: payloadDir, includingPropertiesForKeys: nil)) ?? [] {
+            try? fm.removeItem(at: item)
+        }
+    }
+
     private func pollUsbInbox() async {
         guard !isBusy, let docs = docsURL else { return }
         let fm = FileManager.default
@@ -560,7 +578,7 @@ final class UsbReceiverManager: ObservableObject {
             usbFilesDetected = combinedList
         }
 
-        // 1. Check explicit command file from EXE: Documents/usb_command.json
+        // 1. Only execute when PC tool explicitly writes Documents/usb_command.json
         let cmdUrl = docs.appendingPathComponent("usb_command.json")
         if fm.fileExists(atPath: cmdUrl.path),
            let cmdData = try? Data(contentsOf: cmdUrl),
@@ -569,11 +587,6 @@ final class UsbReceiverManager: ObservableObject {
             await handleUsbCommand(cmd)
             return
         }
-
-        // 2. Check raw payload files pushed directly into Documents/ or Documents/Payloads/ by EXE
-        let incoming = collectUsbIncomingTargets()
-        guard !incoming.isEmpty else { return }
-        await deployIncomingUsbTargets(incoming, label: "USB Payload")
     }
 
     private func handleUsbCommand(_ cmd: UsbCommandPayload) async {
