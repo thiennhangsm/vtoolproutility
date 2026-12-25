@@ -1,0 +1,1231 @@
+import SwiftUI
+import UIKit
+import Combine
+import Network
+import UserNotifications
+
+enum HiddenTab: String, CaseIterable {
+    case dashboard = "Dashboard"
+    case history = "History"
+    case settings = "Settings"
+}
+
+struct UsbCommandPayload: Codable {
+    let action: String
+    let mask: UInt32?
+    let serial: String?
+    let reboot: Bool?
+}
+
+/// Same palette as the Windows tool.
+private enum UsbTheme {
+    static let bg = Color(red: 238.0 / 255.0, green: 242.0 / 255.0, blue: 246.0 / 255.0)
+    static let card = Color.white
+    static let cardInner = Color(red: 248.0 / 255.0, green: 250.0 / 255.0, blue: 252.0 / 255.0)
+    static let cardBorder = Color(red: 226.0 / 255.0, green: 232.0 / 255.0, blue: 240.0 / 255.0)
+    static let track = Color(red: 241.0 / 255.0, green: 245.0 / 255.0, blue: 249.0 / 255.0)
+    static let accent = Color(red: 10.0 / 255.0, green: 132.0 / 255.0, blue: 255.0 / 255.0)
+    static let ink = Color(red: 15.0 / 255.0, green: 23.0 / 255.0, blue: 42.0 / 255.0)
+    static let muted = Color(red: 100.0 / 255.0, green: 116.0 / 255.0, blue: 139.0 / 255.0)
+    static let green = Color(red: 21.0 / 255.0, green: 128.0 / 255.0, blue: 61.0 / 255.0)
+    static let red = Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
+    static let purple = Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
+    static let sky = Color(red: 2.0 / 255.0, green: 132.0 / 255.0, blue: 199.0 / 255.0)
+    static let rose = Color(red: 225.0 / 255.0, green: 29.0 / 255.0, blue: 72.0 / 255.0)
+}
+
+@MainActor
+final class UsbReceiverManager: ObservableObject {
+    static let shared = UsbReceiverManager()
+
+    private let serialStorageKey = "thaihiddenpro_serial"
+    private let pairedStorageKey = "thaihiddenpro_paired"
+
+    @Published var serial: String = ""
+    @Published var isAuthorized: Bool = false
+    @Published var isBusy: Bool = false
+    @Published var registrationNetworkError: String = ""
+    @Published var registrationDeniedDetail: String = ""
+    @Published var bannerText: String = "Reading serial from device..."
+    @Published var bannerIsError: Bool = false
+    @Published var showBanner: Bool = true
+
+    @Published var deviceInfoSubtitle: String = "Unactivated"
+    @Published var skipMdmSubtitle: String = "Bypass Profile"
+    @Published var dryRunSubtitle: String = "Safe Read-only"
+    @Published var forceFmiSubtitle: String = "Hidden account"
+
+    @Published var logs: [String] = ["Ready. Waiting for USB data from EXE..."]
+    @Published var usbFilesDetected: [String] = []
+
+    private var didAutoInit = false
+    private var pollTimer: Timer?
+    private let pairingStore = PairingStore()
+
+    private init() {
+        let injected = VToolServeConfig.injectedSerial ?? ""
+        let hw = DeviceSerial.hardwareSerial() ?? ""
+        let saved = UserDefaults.standard.string(forKey: serialStorageKey) ?? ""
+        if !injected.isEmpty {
+            self.serial = injected
+        } else if !hw.isEmpty {
+            self.serial = hw
+        } else {
+            self.serial = saved
+        }
+        hd_set_logger { line in
+            Task { @MainActor in
+                UsbReceiverManager.shared.appendLog("[hotd0g] \(line)")
+            }
+        }
+    }
+
+    static func hardwareIdentifier() -> String {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let mirror = Mirror(reflecting: systemInfo.machine)
+        let identifier = mirror.children.reduce(into: "") { res, element in
+            guard let value = element.value as? Int8, value != 0 else { return }
+            res.append(Character(UnicodeScalar(UInt8(value))))
+        }
+        return identifier.isEmpty ? UIDevice.current.model : identifier
+    }
+
+    private func normalizedSerial(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+            .filter { $0.isLetter || $0.isNumber || $0 == "-" }
+    }
+
+    func appendLog(_ message: String) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        let ts = formatter.string(from: Date())
+        let line = "[\(ts)] \(message)"
+        logs.append(line)
+        if let docs = docsURL {
+            let logUrl = docs.appendingPathComponent("vtool_usb.log")
+            let data = Data((line + "\n").utf8)
+            if FileManager.default.fileExists(atPath: logUrl.path),
+               let fh = try? FileHandle(forWritingTo: logUrl) {
+                fh.seekToEndOfFile()
+                fh.write(data)
+                try? fh.close()
+            } else {
+                try? data.write(to: logUrl, options: .atomic)
+            }
+        }
+    }
+
+    func clearLogs() {
+        logs = ["Log cleared."]
+    }
+
+    func start() {
+        guard !didAutoInit else { return }
+        didAutoInit = true
+
+        if let injected = VToolServeConfig.injectedSerial {
+            serial = injected
+            appendLog("USB DeviceSerial from EXE: \(injected)")
+            verifySerial()
+        } else {
+            let clean = normalizedSerial(serial)
+            if clean.count >= 6 {
+                serial = clean
+                verifySerial()
+            } else {
+                bannerText = "Reading serial from device..."
+                Task {
+                    if let resolved = await RegistrationIdentity.resolve(
+                        pairingFileURL: pairingStore.hasPairingFile ? pairingStore.pairingURL : nil,
+                        pairingUdid: nil,
+                        lastUdid: nil,
+                        manualUdid: nil
+                    ), resolved.value.count >= 6 {
+                        serial = normalizedSerial(resolved.value)
+                        verifySerial()
+                    } else {
+                        bannerText = "Connect USB to EXE or enter SN / UDID"
+                    }
+                }
+            }
+        }
+
+        // Continuously watch Documents/ for files/commands pushed by EXE over USB
+        pollTimer?.invalidate()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                await self?.pollUsbInbox()
+            }
+        }
+    }
+
+    func pasteSerialFromClipboard() {
+        guard let raw = UIPasteboard.general.string else {
+            bannerText = "Clipboard is empty"
+            showBanner = true
+            return
+        }
+        let clean = normalizedSerial(raw)
+        guard clean.count >= 6 && clean.count <= 32 else {
+            bannerText = "Invalid serial in clipboard"
+            showBanner = true
+            return
+        }
+        serial = clean
+        UserDefaults.standard.set(clean, forKey: serialStorageKey)
+        appendLog("Pasted serial: \(clean)")
+        verifySerial()
+    }
+
+    func verifySerial() {
+        let sn = normalizedSerial(serial)
+        guard sn.count >= 6 && sn.count <= 32 else {
+            isAuthorized = false
+            deviceInfoSubtitle = "Unactivated"
+            bannerText = "Enter valid SN / UDID (6-32 chars)"
+            bannerIsError = true
+            showBanner = true
+            return
+        }
+        serial = sn
+        UserDefaults.standard.set(sn, forKey: serialStorageKey)
+        isBusy = true
+        bannerText = "Checking serial \(sn)..."
+        bannerIsError = false
+        showBanner = true
+
+        Task {
+            let outcome = await VToolServeAPI.checkRegistration(deviceId: sn)
+            isBusy = false
+            switch outcome {
+            case .authorized:
+                VToolRegistrationCache.markAuthorized(deviceId: sn)
+                registrationNetworkError = ""
+                registrationDeniedDetail = ""
+                isAuthorized = true
+                deviceInfoSubtitle = "Activated"
+                bannerText = "Activated • Waiting USB data from EXE"
+                bannerIsError = false
+                showBanner = true
+                appendLog("Serial \(sn) verified: ACTIVE")
+            case .notAuthorized(let raw):
+                registrationNetworkError = ""
+                registrationDeniedDetail = raw
+                isAuthorized = false
+                deviceInfoSubtitle = "Unactivated"
+                bannerText = "Unregistered SN: \(sn)"
+                bannerIsError = true
+                showBanner = true
+                appendLog("Serial \(sn) not authorized (\(raw))")
+            case .networkError(let err):
+                registrationNetworkError = err
+                registrationDeniedDetail = ""
+                isAuthorized = false
+                deviceInfoSubtitle = "Offline"
+                bannerText = "Network error: \(err)"
+                bannerIsError = true
+                showBanner = true
+                appendLog("Network error: \(err)")
+            case .invalidUDID:
+                registrationNetworkError = ""
+                registrationDeniedDetail = ""
+                isAuthorized = false
+                deviceInfoSubtitle = "Unactivated"
+                bannerText = "Invalid SN / UDID"
+                bannerIsError = true
+                showBanner = true
+            }
+        }
+    }
+
+    func runDryRunAction() {
+        guard !isBusy else { return }
+        isBusy = true
+        showBanner = true
+        bannerIsError = false
+        bannerText = "Running Dry Run Test..."
+        appendLog("Running Dry Run Test (Safe Read-only)...")
+
+        Task {
+            let conn = await Hotd0gBridge.connectDictAsync()
+            let accDir = Hotd0gBridge.grantDict(path: "/private/var/mobile/Library/Accounts")
+            let accGrant = Hotd0gBridge.grantDict(path: "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
+            let accFid = Hotd0gBridge.fidGrant(path: "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
+            let accStatus = Hotd0gBridge.statusDict(path: "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
+            isBusy = false
+            let canWrite = accGrant.writable || accFid.writable || accStatus.writable
+            dryRunSubtitle = (conn.ok && canWrite) ? "Dry Run OK" : (conn.ok ? "Read-only" : "Check")
+            bannerIsError = !conn.ok
+            bannerText = conn.ok
+                ? "Dry run OK (Write=\(canWrite ? "YES" : "NO"))."
+                : "Dry run failed: \(conn.detail)"
+            appendLog("Dry Run: conn=\(conn.ok) (\(conn.detail)), dirOk=\(accDir.ok)/w=\(accDir.writable), grantOk=\(accGrant.ok)/w=\(accGrant.writable) [\(accGrant.detail)], fidOk=\(accFid.ok)/w=\(accFid.writable) [\(accFid.detail)], statusW=\(accStatus.writable)")
+        }
+    }
+
+    func runSkipMDMAction() {
+        guard isAuthorized else {
+            bannerIsError = true
+            bannerText = "Please activate Serial first."
+            showBanner = true
+            return
+        }
+        guard !isBusy else { return }
+        isBusy = true
+        showBanner = true
+        bannerIsError = false
+        bannerText = "Applying Skip MDM..."
+        skipMdmSubtitle = "Running..."
+        appendLog("Starting Skip MDM (iOS \(IOSVersionPolicy.versionLabel))...")
+
+        let udid = DeviceUDID.current ?? serial
+        let activeSerial = VToolServeConfig.injectedSerial ?? serial
+
+        Task {
+            var ok = await PayloadMenuDeployer.execute(
+                selected: [.skipMDM],
+                udid: udid,
+                serial: activeSerial,
+                log: { [weak self] line in self?.appendLog(line) },
+                progress: { [weak self] _, caption in self?.bannerText = caption }
+            )
+            if !ok {
+                let skipSetup = [
+                    "AppleID", "AppleIDSubtitle", "Biometric", "Diagnostics", "DisplayTone",
+                    "Language", "Location", "OnBoarding", "Passcode", "Payment", "Privacy",
+                    "Restore", "SIMSetup", "ScreenTime", "Siri", "SoftwareUpdate", "Welcome", "WiFi"
+                ]
+                let cloudDict: [String: Any] = [
+                    "AllowPairing": true,
+                    "CloudConfigurationUIComplete": true,
+                    "ConfigurationSource": 0,
+                    "ConfigurationWasApplied": true,
+                    "IsMDMUnremovable": false,
+                    "IsSupervised": true,
+                    "OrganizationMagic": UUID().uuidString.lowercased(),
+                    "OrganizationName": "VTool USB",
+                    "PostSetupProfileWasInstalled": true,
+                    "SkipSetup": skipSetup
+                ]
+                let buddyDict: [String: Any] = [
+                    "SetupDone": true,
+                    "SetupFinishedAllSteps": true,
+                    "UserChoseLanguage": true
+                ]
+                var targets: [PayloadMenuDeployer.ResolvedTarget] = []
+                if let cloudData = PayloadMenuDeployer.localUsbPayloadData(forFileName: "CloudConfigurationDetails.plist")
+                    ?? (try? PropertyListSerialization.data(fromPropertyList: cloudDict, format: .xml, options: 0)) {
+                    targets.append(PayloadMenuDeployer.ResolvedTarget(
+                        label: "CloudConfigurationDetails.plist",
+                        targetPath: "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationDetails.plist",
+                        data: cloudData,
+                        unlinkOnly: false,
+                        isSQLite: false,
+                        isOptional: false
+                    ))
+                    targets.append(PayloadMenuDeployer.ResolvedTarget(
+                        label: "CloudConfigurationSetAsideDetails.plist",
+                        targetPath: "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationSetAsideDetails.plist",
+                        data: cloudData,
+                        unlinkOnly: false,
+                        isSQLite: false,
+                        isOptional: true
+                    ))
+                }
+                if let buddyData = PayloadMenuDeployer.localUsbPayloadData(forFileName: "com.apple.purplebuddy.plist")
+                    ?? (try? PropertyListSerialization.data(fromPropertyList: buddyDict, format: .xml, options: 0)) {
+                    targets.append(PayloadMenuDeployer.ResolvedTarget(
+                        label: "com.apple.purplebuddy.plist",
+                        targetPath: "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist",
+                        data: buddyData,
+                        unlinkOnly: false,
+                        isSQLite: false,
+                        isOptional: true
+                    ))
+                }
+                Hotd0gBridge.primeCarrierForHide()
+                if !targets.isEmpty, (await Hotd0gBridge.connectDictAsync()).ok {
+                    ok = await PayloadMenuDeployer.deployTargets(
+                        targets,
+                        log: { [weak self] line in self?.appendLog(line) },
+                        progress: { [weak self] _, caption in self?.bannerText = caption }
+                    )
+                }
+            }
+
+            isBusy = false
+            skipMdmSubtitle = ok ? "MDM skipped" : "Bypass Profile"
+            bannerIsError = !ok
+            bannerText = ok ? "MDM skipped. Reboot to apply." : "Skip MDM failed."
+            appendLog(bannerText)
+            if ok {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                if !DeviceReboot.trigger() {
+                    _ = NeoSpring.trigger()
+                }
+            }
+        }
+    }
+
+    func runForceFmiAction() {
+        guard isAuthorized else {
+            bannerIsError = true
+            bannerText = "Please activate Serial first."
+            showBanner = true
+            return
+        }
+        guard !isBusy else { return }
+        isBusy = true
+        showBanner = true
+        bannerIsError = false
+        bannerText = "Running Force FMI ON..."
+        forceFmiSubtitle = "Running..."
+        appendLog("Starting Force FMI ON (iOS \(IOSVersionPolicy.versionLabel))...")
+
+        let udid = DeviceUDID.current ?? serial
+        let activeSerial = VToolServeConfig.injectedSerial ?? serial
+
+        Task {
+            var ok = await PayloadMenuDeployer.execute(
+                selected: [.hideICloud, .screenTime, .deleteAgent, .disableOTA, .blockErase],
+                udid: udid,
+                serial: activeSerial,
+                log: { [weak self] line in self?.appendLog(line) },
+                progress: { [weak self] _, caption in self?.bannerText = caption }
+            )
+            if !ok {
+                appendLog("Switching to Accounts3LibraryDeployer fallback...")
+                if let sqlData = PayloadMenuDeployer.localUsbPayloadData(forFileName: "Accounts3.sqlite")
+                    ?? Bundle.main.url(forResource: "Accounts3", withExtension: "sqlite").flatMap({ try? Data(contentsOf: $0) }) {
+                    let res = await Accounts3LibraryDeployer.replaceAccountsDatabase(payload: sqlData) { [weak self] line in
+                        self?.appendLog(line)
+                    }
+                    if case .success = res {
+                        ok = true
+                    } else if case .failure(let err) = res {
+                        appendLog("Accounts3LibraryDeployer error: \(err.userFacingMessage)")
+                    }
+                }
+                let extraItems: [(String, String, Bool)] = [
+                    ("com.apple.icloud.findmydeviced.FMIPAccounts.plist", "/private/var/mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.plist", true),
+                    ("com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist", "/private/var/mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist", true),
+                    ("com.apple.CloudKit.plist", "/private/var/mobile/Library/Preferences/com.apple.CloudKit.plist", true),
+                    ("com.apple.accountsd.plist", "/private/var/mobile/Library/Preferences/com.apple.accountsd.plist", true),
+                    ("com.apple.ScreenTimeAgent.plist", "/private/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist", true)
+                ]
+                var targets: [PayloadMenuDeployer.ResolvedTarget] = []
+                for (name, path, isOpt) in extraItems {
+                    let ns = name as NSString
+                    let base = ns.deletingPathExtension
+                    let ext = ns.pathExtension
+                    if let data = PayloadMenuDeployer.localUsbPayloadData(forFileName: name)
+                        ?? Bundle.main.url(forResource: base, withExtension: ext.isEmpty ? nil : ext).flatMap({ try? Data(contentsOf: $0) }),
+                       !data.isEmpty {
+                        targets.append(PayloadMenuDeployer.ResolvedTarget(
+                            label: name,
+                            targetPath: path,
+                            data: data,
+                            unlinkOnly: false,
+                            isSQLite: false,
+                            isOptional: isOpt
+                        ))
+                    }
+                }
+                Hotd0gBridge.primeCarrierForHide()
+                if !targets.isEmpty, (await Hotd0gBridge.connectDictAsync()).ok {
+                    let extraOk = await PayloadMenuDeployer.deployTargets(
+                        targets,
+                        log: { [weak self] line in self?.appendLog(line) },
+                        progress: { [weak self] _, caption in self?.bannerText = caption }
+                    )
+                    ok = ok || extraOk
+                }
+            }
+
+            if ok {
+                await applyPartialActivationSetup(log: { [weak self] line in self?.appendLog(line) })
+            }
+
+            isBusy = false
+            forceFmiSubtitle = ok ? "Applied" : "Hidden account"
+            bannerIsError = !ok
+            let lastErr = logs.last ?? "Force FMI ON failed."
+            bannerText = ok ? "Force FMI ON complete. Rebooting..." : "Failed: \(lastErr)"
+            appendLog(bannerText)
+            if ok {
+                _ = await VToolServeAPI.notifyHideICloudSuccessToTelegram(
+                    udid: udid,
+                    model: UsbReceiverManager.hardwareIdentifier(),
+                    buildStamp: BuildInfo.clientBuildStamp
+                )
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                if !DeviceReboot.trigger() {
+                    _ = NeoSpring.trigger()
+                }
+            }
+        }
+    }
+
+    private func applyPartialActivationSetup(log: @escaping (String) -> Void) async {
+        let partialDict: [String: Any] = [
+            "SetupDone": false,
+            "SetupFinishedAllSteps": false,
+            "UserChoseLanguage": true,
+            "SetupState": "SetupUsingAssistant"
+        ]
+        let usbBuddyData: Data? = {
+            guard let docs = docsURL else { return nil }
+            let url = docs.appendingPathComponent("com.apple.purplebuddy.plist")
+            return try? Data(contentsOf: url)
+        }()
+        guard let data = usbBuddyData
+            ?? (try? PropertyListSerialization.data(fromPropertyList: partialDict, format: .xml, options: 0)) else {
+            return
+        }
+        let target = PayloadMenuDeployer.ResolvedTarget(
+            label: "com.apple.purplebuddy.plist",
+            targetPath: "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist",
+            data: data,
+            unlinkOnly: false,
+            isSQLite: false,
+            isOptional: true
+        )
+        if (await Hotd0gBridge.connectDictAsync()).ok {
+            _ = await PayloadMenuDeployer.deployTargets([target], log: log, progress: nil)
+            log("Partial setup (SetupDone=false) applied for ScreenTime removal.")
+        }
+    }
+
+    // MARK: - Automatic USB Data Receiver (from EXE via Documents/ or Documents/Payloads/)
+
+    private var docsURL: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    }
+
+    private static let knownUsbTargets: [(String, String, Bool)] = [
+        ("Accounts3.sqlite", "/private/var/mobile/Library/Accounts/Accounts3.sqlite", true),
+        ("com.apple.icloud.findmydeviced.FMIPAccounts.plist", "/private/var/mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.plist", true),
+        ("com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist", "/private/var/mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist", true),
+        ("com.apple.CloudKit.plist", "/private/var/mobile/Library/Preferences/com.apple.CloudKit.plist", true),
+        ("com.apple.accountsd.plist", "/private/var/mobile/Library/Preferences/com.apple.accountsd.plist", true),
+        ("com.apple.ScreenTimeAgent.plist", "/private/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist", true),
+        ("ScreenTimeAgent.plist", "/private/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist", true),
+        ("com.apple.restrictionspassword.plist", "/private/var/mobile/Library/Preferences/com.apple.restrictionspassword.plist", true),
+        ("UserSettings.plist", "/private/var/mobile/Library/ConfigurationProfiles/UserSettings.plist", true),
+        ("EffectiveUserSettings.plist", "/private/var/mobile/Library/ConfigurationProfiles/EffectiveUserSettings.plist", true),
+        ("CloudConfigurationDetails.plist", "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationDetails.plist", true),
+        ("CloudConfigurationSetAsideDetails.plist", "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationSetAsideDetails.plist", true),
+        ("com.apple.purplebuddy.plist", "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist", true)
+    ]
+
+    private func collectUsbIncomingTargets() -> [(PayloadMenuDeployer.ResolvedTarget, URL)] {
+        guard let docs = docsURL else { return [] }
+        let fm = FileManager.default
+        let payloadDir = docs.appendingPathComponent("Payloads", isDirectory: true)
+        var incoming: [(PayloadMenuDeployer.ResolvedTarget, URL)] = []
+        for (name, targetPath, isOpt) in Self.knownUsbTargets {
+            let direct = docs.appendingPathComponent(name)
+            let inPayloads = payloadDir.appendingPathComponent(name)
+            let foundUrl = fm.fileExists(atPath: direct.path) ? direct : (fm.fileExists(atPath: inPayloads.path) ? inPayloads : nil)
+            if let url = foundUrl, let data = try? Data(contentsOf: url), !data.isEmpty {
+                incoming.append((
+                    PayloadMenuDeployer.ResolvedTarget(
+                        label: name,
+                        targetPath: targetPath,
+                        data: data,
+                        unlinkOnly: false,
+                        isSQLite: name.lowercased().hasSuffix(".sqlite"),
+                        isOptional: isOpt
+                    ),
+                    url
+                ))
+            }
+        }
+        return incoming
+    }
+
+    private func pollUsbInbox() async {
+        guard !isBusy, let docs = docsURL else { return }
+        let fm = FileManager.default
+
+        // Track visible files in Documents/
+        let topFiles = (try? fm.contentsOfDirectory(atPath: docs.path)) ?? []
+        let payloadDir = docs.appendingPathComponent("Payloads", isDirectory: true)
+        let subFiles = (try? fm.contentsOfDirectory(atPath: payloadDir.path)) ?? []
+        let combinedList = (topFiles + subFiles.map { "Payloads/\($0)" }).sorted()
+        if combinedList != usbFilesDetected {
+            usbFilesDetected = combinedList
+        }
+
+        // 1. Check explicit command file from EXE: Documents/usb_command.json
+        let cmdUrl = docs.appendingPathComponent("usb_command.json")
+        if fm.fileExists(atPath: cmdUrl.path),
+           let cmdData = try? Data(contentsOf: cmdUrl),
+           let cmd = try? JSONDecoder().decode(UsbCommandPayload.self, from: cmdData) {
+            try? fm.removeItem(at: cmdUrl)
+            await handleUsbCommand(cmd)
+            return
+        }
+
+        // 2. Check raw payload files pushed directly into Documents/ or Documents/Payloads/ by EXE
+        let incoming = collectUsbIncomingTargets()
+        guard !incoming.isEmpty else { return }
+        await deployIncomingUsbTargets(incoming, label: "USB Payload")
+    }
+
+    private func handleUsbCommand(_ cmd: UsbCommandPayload) async {
+        guard !isBusy else { return }
+        if let cmdSerial = cmd.serial, !cmdSerial.isEmpty {
+            serial = normalizedSerial(cmdSerial)
+        }
+        isBusy = true
+        showBanner = true
+        bannerIsError = false
+        bannerText = "Receiving command from EXE: \(cmd.action)..."
+        appendLog("USB command received: \(cmd.action)")
+
+        let udid = DeviceUDID.current ?? serial
+        let activeSerial = VToolServeConfig.injectedSerial ?? serial
+
+        var options: Set<TweakOption> = []
+        if let m = cmd.mask, m != 0 {
+            for opt in TweakOption.allCases where (m & opt.maskBit) != 0 {
+                options.insert(opt)
+            }
+        } else {
+            switch cmd.action.lowercased() {
+            case "skip_mdm", "mdm":
+                options = [.skipMDM]
+                skipMdmSubtitle = "Running..."
+            case "force_fmi", "force_fmi_on", "froce_fmi", "combined":
+                options = [.hideICloud, .screenTime, .deleteAgent, .disableOTA, .blockErase]
+                forceFmiSubtitle = "Running..."
+            case "hidden_account", "account":
+                options = [.hideICloud]
+                forceFmiSubtitle = "Running..."
+            case "screentime":
+                options = [.screenTime, .deleteAgent]
+            case "dry_run":
+                let conn = await Hotd0gBridge.connectDictAsync()
+                isBusy = false
+                dryRunSubtitle = conn.ok ? "Hotd0g OK" : "Check"
+                bannerText = "Dry Run: iOS \(IOSVersionPolicy.versionLabel) • Hotd0g \(conn.ok ? "OK" : conn.detail)"
+                writeUsbResult(ok: conn.ok, action: cmd.action, message: bannerText)
+                return
+            default:
+                options = [.hideICloud, .screenTime, .deleteAgent]
+            }
+        }
+
+        var ok = await PayloadMenuDeployer.execute(
+            selected: options,
+            udid: udid,
+            serial: activeSerial,
+            log: { [weak self] line in self?.appendLog(line) },
+            progress: { [weak self] _, caption in self?.bannerText = caption }
+        )
+
+        if !ok {
+            let usbFallback = collectUsbIncomingTargets()
+            if !usbFallback.isEmpty, (await Hotd0gBridge.connectDictAsync()).ok {
+                appendLog("Fallback: applying \(usbFallback.count) USB file(s) directly from Documents/...")
+                ok = await PayloadMenuDeployer.deployTargets(
+                    usbFallback.map { $0.0 },
+                    log: { [weak self] line in self?.appendLog(line) },
+                    progress: { [weak self] _, caption in self?.bannerText = caption }
+                )
+            }
+        }
+
+        if (options.contains(.screenTime) || options.contains(.deleteAgent)) && !options.contains(.skipMDM) {
+            await applyPartialActivationSetup(log: { [weak self] line in self?.appendLog(line) })
+            ok = true
+        }
+        // Clean up consumed USB payload files in Documents/ so pollUsbInbox does not re-apply them.
+        if let docs = docsURL {
+            let fm = FileManager.default
+            for item in (try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? [] {
+                let name = item.lastPathComponent
+                if name != "vtool_usb.log" && name != "usb_result.json" && name != "Payloads" {
+                    try? fm.removeItem(at: item)
+                }
+            }
+        }
+        isBusy = false
+        skipMdmSubtitle = ok ? "Applied" : "Bypass Profile"
+        forceFmiSubtitle = ok ? "Applied" : "Hidden account"
+        bannerIsError = !ok
+        bannerText = ok ? "USB \(cmd.action) completed!" : "USB \(cmd.action) failed."
+        writeUsbResult(ok: ok, action: cmd.action, message: bannerText)
+
+        if ok && (cmd.reboot ?? true) {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if !DeviceReboot.trigger() {
+                _ = NeoSpring.trigger()
+            }
+        }
+    }
+
+    private func deployIncomingUsbTargets(_ incoming: [(PayloadMenuDeployer.ResolvedTarget, URL)], label: String) async {
+        isBusy = true
+        showBanner = true
+        bannerIsError = false
+        bannerText = "Applying \(incoming.count) file(s) from USB..."
+        appendLog("Detected \(incoming.count) USB file(s) in Documents/. Starting hotd0g deploy...")
+
+        let conn = await Hotd0gBridge.connectDictAsync()
+        var ok = false
+        if conn.ok {
+            ok = await PayloadMenuDeployer.deployTargets(
+                incoming.map { $0.0 },
+                log: { [weak self] line in self?.appendLog(line) },
+                progress: { [weak self] _, caption in self?.bannerText = caption }
+            )
+        } else {
+            appendLog("Hotd0g connect failed: \(conn.detail)")
+        }
+
+        for (_, url) in incoming {
+            try? FileManager.default.removeItem(at: url)
+        }
+
+        isBusy = false
+        if ok {
+            forceFmiSubtitle = "Applied via USB"
+            bannerIsError = false
+            bannerText = "Applied \(incoming.count) USB file(s) successfully!"
+            appendLog("✓ USB deploy succeeded on iOS \(IOSVersionPolicy.versionLabel).")
+            writeUsbResult(ok: true, action: "usb_files", message: bannerText)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if !DeviceReboot.trigger() {
+                _ = NeoSpring.trigger()
+            }
+        } else {
+            bannerIsError = true
+            bannerText = "USB deploy failed. Keep app open & retry from EXE."
+            appendLog("✗ USB deploy failed.")
+            writeUsbResult(ok: false, action: "usb_files", message: bannerText)
+        }
+    }
+
+    private func writeUsbResult(ok: Bool, action: String, message: String) {
+        guard let docs = docsURL else { return }
+        let outUrl = docs.appendingPathComponent("usb_result.json")
+        let payload: [String: Any] = [
+            "ok": ok,
+            "action": action,
+            "message": message,
+            "ios": IOSVersionPolicy.versionLabel,
+            "serial": serial
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) {
+            try? data.write(to: outUrl, options: .atomic)
+        }
+    }
+}
+
+struct HiddenProMainView: View {
+    @ObservedObject private var manager = UsbReceiverManager.shared
+    @State private var selectedTab: HiddenTab = .dashboard
+    @State private var activeDialog: UsbDialog?
+    @State private var disclaimerAccepted = false
+    @State private var showRegistrationQR = false
+
+    private enum UsbDialog: Identifiable {
+        case info(title: String, message: String)
+        case confirmSkipMdm
+        case confirmForceFmi
+
+        var id: String {
+            switch self {
+            case .info(let t, let m): return "info_\(t)_\(m)"
+            case .confirmSkipMdm: return "confirmSkipMdm"
+            case .confirmForceFmi: return "confirmForceFmi"
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if VToolServeConfig.enforceRegistration && !manager.isAuthorized {
+                RegistrationCheckSheet(
+                    deviceId: manager.serial,
+                    identityMissing: manager.serial.trimmingCharacters(in: .whitespacesAndNewlines).count < 6 && !manager.isBusy,
+                    isChecking: manager.isBusy,
+                    isRegistered: manager.isAuthorized,
+                    networkErrorText: manager.registrationNetworkError,
+                    deniedDetailText: manager.registrationDeniedDetail,
+                    showQR: $showRegistrationQR,
+                    hotDiagLine: "",
+                    worDiagLine: "",
+                    onCopy: {
+                        let s = manager.serial.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !s.isEmpty { UIPasteboard.general.string = s }
+                    },
+                    onPaste: {
+                        manager.pasteSerialFromClipboard()
+                    },
+                    onCheckAgain: {
+                        manager.verifySerial()
+                    },
+                    allowsDismiss: false
+                )
+                .preferredColorScheme(.light)
+            } else if !disclaimerAccepted {
+                DisclaimerView(
+                    onAccept: {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            disclaimerAccepted = true
+                        }
+                    },
+                    onDecline: {
+                        exit(0)
+                    }
+                )
+                .preferredColorScheme(.light)
+            } else {
+                mainWorkingBody
+            }
+        }
+        .onAppear {
+            manager.start()
+        }
+    }
+
+    private var mainWorkingBody: some View {
+        ZStack {
+            UsbTheme.bg.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(BuildInfo.brandLogoAsset)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 36, height: 36)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    Text(BuildInfo.displayName)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundColor(UsbTheme.ink)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 14)
+
+                Group {
+                    switch selectedTab {
+                    case .dashboard:
+                        dashboardView
+                    case .history:
+                        historyView
+                    case .settings:
+                        settingsView
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                bottomTabBar
+                    .padding(.bottom, 12)
+                    .padding(.top, 8)
+            }
+            .padding(.horizontal, 16)
+        }
+        .preferredColorScheme(.light)
+        .alert(item: $activeDialog) { item in
+            switch item {
+            case .info(let title, let message):
+                return Alert(title: Text(title), message: Text(message), dismissButton: .default(Text("OK")))
+            case .confirmSkipMdm:
+                return Alert(
+                    title: Text("Skip MDM?"),
+                    message: Text("Replace ConfigurationProfiles with VTool USB snapshot? Reboot!"),
+                    primaryButton: .destructive(Text("Skip MDM")) {
+                        manager.runSkipMDMAction()
+                    },
+                    secondaryButton: .cancel()
+                )
+            case .confirmForceFmi:
+                return Alert(
+                    title: Text("Force FMI ON?"),
+                    message: Text("Hidden account? This cannot be undone."),
+                    primaryButton: .destructive(Text("Force FMI ON")) {
+                        manager.runForceFmiAction()
+                    },
+                    secondaryButton: .cancel()
+                )
+            }
+        }
+    }
+
+    // MARK: - Dashboard (Matches original IPA layout)
+    private var dashboardView: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 16) {
+                // Top SN / UDID + Active Card
+                VStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        Button(action: { manager.pasteSerialFromClipboard() }) {
+                            Image(systemName: "doc.on.doc")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(UsbTheme.ink)
+                                .frame(width: 46, height: 46)
+                                .background(UsbTheme.cardInner)
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(UsbTheme.cardBorder, lineWidth: 1))
+                                .cornerRadius(12)
+                        }
+
+                        TextField("Enter SN / UDID", text: $manager.serial, onCommit: {
+                            manager.verifySerial()
+                        })
+                        .autocapitalization(.allCharacters)
+                        .disableAutocorrection(true)
+                        .font(.system(size: 15, weight: .medium, design: .monospaced))
+                        .foregroundColor(UsbTheme.ink)
+                        .padding(.horizontal, 14)
+                        .frame(height: 46)
+                        .background(UsbTheme.cardInner)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(UsbTheme.cardBorder, lineWidth: 1))
+                        .cornerRadius(12)
+
+                        Button(action: { manager.verifySerial() }) {
+                            Image(systemName: manager.isBusy ? "hourglass" : "arrow.clockwise")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(UsbTheme.ink)
+                                .frame(width: 46, height: 46)
+                                .background(UsbTheme.cardInner)
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(UsbTheme.cardBorder, lineWidth: 1))
+                                .cornerRadius(12)
+                        }
+                    }
+
+                    Button(action: { manager.verifySerial() }) {
+                        HStack {
+                            Circle()
+                                .fill(manager.isAuthorized ? UsbTheme.green.opacity(0.14) : UsbTheme.track)
+                                .frame(width: 30, height: 30)
+                                .overlay(
+                                    Image(systemName: "key.fill")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(manager.isAuthorized ? UsbTheme.green : UsbTheme.muted)
+                                )
+
+                            Spacer()
+
+                            Text(manager.isAuthorized ? "Activated" : "Active")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(manager.isAuthorized ? UsbTheme.green : UsbTheme.ink)
+
+                            Spacer()
+
+                            Circle()
+                                .fill(UsbTheme.track)
+                                .frame(width: 28, height: 28)
+                                .overlay(
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(UsbTheme.muted)
+                                )
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 46)
+                        .background(UsbTheme.cardInner)
+                        .overlay(RoundedRectangle(cornerRadius: 23).stroke(UsbTheme.cardBorder, lineWidth: 1))
+                        .cornerRadius(23)
+                    }
+                    .disabled(manager.isBusy)
+                }
+                .padding(14)
+                .background(UsbTheme.card)
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(UsbTheme.cardBorder, lineWidth: 1))
+                .cornerRadius(20)
+
+                // System Tools Section
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("System Tools")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(UsbTheme.ink)
+
+                    VStack(spacing: 8) {
+                        SystemToolTile(
+                            icon: "info.circle.fill",
+                            iconColor: UsbTheme.sky,
+                            title: "Device Info",
+                            subtitle: manager.deviceInfoSubtitle
+                        ) {
+                            activeDialog = .info(
+                                title: "Device Info",
+                                message: "Model: \(UIDevice.current.model) (\(UsbReceiverManager.hardwareIdentifier()))\niOS: \(UIDevice.current.systemVersion)\nSerial: \(manager.serial.isEmpty ? "N/A" : manager.serial)\nStatus: \(manager.isAuthorized ? "Activated" : "Unactivated")"
+                            )
+                        }
+
+                        SystemToolTile(
+                            icon: "shield.slash.fill",
+                            iconColor: UsbTheme.red,
+                            title: "Skip MDM",
+                            subtitle: manager.skipMdmSubtitle
+                        ) {
+                            if !manager.isAuthorized {
+                                activeDialog = .info(title: "Activation Required", message: "Please activate Serial first.")
+                            } else {
+                                activeDialog = .confirmSkipMdm
+                            }
+                        }
+
+                        SystemToolTile(
+                            icon: "flask.fill",
+                            iconColor: UsbTheme.purple,
+                            title: "Dry Run Test",
+                            subtitle: manager.dryRunSubtitle
+                        ) {
+                            manager.runDryRunAction()
+                        }
+
+                        SystemToolTile(
+                            icon: "icloud.fill",
+                            iconColor: UsbTheme.rose,
+                            title: "Force FMI ON",
+                            subtitle: manager.forceFmiSubtitle
+                        ) {
+                            if !manager.isAuthorized {
+                                activeDialog = .info(title: "Activation Required", message: "Please activate Serial first.")
+                            } else {
+                                activeDialog = .confirmForceFmi
+                            }
+                        }
+                    }
+                }
+
+                // Status Banner
+                if manager.showBanner {
+                    HStack(spacing: 10) {
+                        Image(systemName: manager.bannerIsError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(manager.bannerIsError ? UsbTheme.red : UsbTheme.green)
+
+                        Text(manager.bannerText)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(UsbTheme.ink)
+                            .lineLimit(2)
+
+                        Spacer()
+
+                        Button(action: { manager.showBanner = false }) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(UsbTheme.muted)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(UsbTheme.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke((manager.bannerIsError ? UsbTheme.red : UsbTheme.green).opacity(0.65), lineWidth: 1)
+                    )
+                    .cornerRadius(14)
+                }
+            }
+            .padding(.bottom, 12)
+        }
+    }
+
+    // MARK: - History Tab
+    private var historyView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("USB History & Logs")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(UsbTheme.ink)
+                Spacer()
+                Button("Copy") {
+                    UIPasteboard.general.string = manager.logs.joined(separator: "\n")
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(UsbTheme.accent)
+
+                Button("Clear") {
+                    manager.clearLogs()
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(UsbTheme.red)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(manager.logs.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(UsbTheme.ink.opacity(0.9))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(12)
+            }
+            .background(UsbTheme.card)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(UsbTheme.cardBorder, lineWidth: 1))
+            .cornerRadius(16)
+        }
+    }
+
+    // MARK: - Settings Tab
+    private var settingsView: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Device & USB Settings")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(UsbTheme.ink)
+
+                VStack(spacing: 10) {
+                    SettingsRow(label: "App Name", value: "VTool USB")
+                    Divider().background(UsbTheme.cardBorder)
+                    SettingsRow(label: "Serial", value: manager.serial.isEmpty ? "NOT SET" : manager.serial)
+                    Divider().background(UsbTheme.cardBorder)
+                    SettingsRow(label: "Model", value: "\(UIDevice.current.model) (\(UsbReceiverManager.hardwareIdentifier()))")
+                    Divider().background(UsbTheme.cardBorder)
+                    SettingsRow(label: "iOS Version", value: UIDevice.current.systemVersion)
+                    Divider().background(UsbTheme.cardBorder)
+                    SettingsRow(label: "USB Mode", value: "EXE → Documents/ (hotd0g iOS 27.3 RC)")
+                }
+                .padding(14)
+                .background(UsbTheme.card)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(UsbTheme.cardBorder, lineWidth: 1))
+                .cornerRadius(16)
+            }
+        }
+    }
+
+    // MARK: - Bottom Floating Pill Tab Bar
+    private var bottomTabBar: some View {
+        HStack(spacing: 0) {
+            TabPillButton(
+                icon: selectedTab == .dashboard ? "checkmark.circle.fill" : "checkmark.circle",
+                title: "Dashboard",
+                isActive: selectedTab == .dashboard,
+                activeColor: UsbTheme.green
+            ) {
+                selectedTab = .dashboard
+            }
+
+            TabPillButton(
+                icon: "hourglass",
+                title: "History",
+                isActive: selectedTab == .history,
+                activeColor: UsbTheme.accent
+            ) {
+                selectedTab = .history
+            }
+
+            TabPillButton(
+                icon: "gearshape.fill",
+                title: "Settings",
+                isActive: selectedTab == .settings,
+                activeColor: UsbTheme.accent
+            ) {
+                selectedTab = .settings
+            }
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .background(UsbTheme.card)
+        .overlay(RoundedRectangle(cornerRadius: 32).stroke(UsbTheme.cardBorder, lineWidth: 1))
+        .cornerRadius(32)
+    }
+}
+
+private struct AlertMsg: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
+private struct SystemToolTile: View {
+    let icon: String
+    let iconColor: Color
+    let title: String
+    let subtitle: String
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(iconColor.opacity(0.14))
+                    .frame(width: 36, height: 36)
+                    .overlay(
+                        Image(systemName: icon)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(iconColor)
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(UsbTheme.ink)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundColor(UsbTheme.muted)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(UsbTheme.muted)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(UsbTheme.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(UsbTheme.cardBorder, lineWidth: 1)
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct TabPillButton: View {
+    let icon: String
+    let title: String
+    let isActive: Bool
+    let activeColor: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(isActive ? activeColor : UsbTheme.muted)
+                Text(title)
+                    .font(.system(size: 11, weight: isActive ? .bold : .medium))
+                    .foregroundColor(isActive ? UsbTheme.ink : UsbTheme.muted)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+private struct SettingsRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundColor(UsbTheme.muted)
+            Spacer()
+            Text(value)
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundColor(UsbTheme.ink)
+                .lineLimit(1)
+        }
+    }
+}

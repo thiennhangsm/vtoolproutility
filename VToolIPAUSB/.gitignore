@@ -1,0 +1,13 @@
+.DS_Store
+build/
+build-sim/
+build-ci/
+build-ci-*/
+dist/
+dist-ci/
+minimuxer-master/target/
+minimuxer-ios-target/
+Minimuxer/libminimuxer.a
+Minimuxer/*.o
+.venv/
+fairplayd-extract/.venv/

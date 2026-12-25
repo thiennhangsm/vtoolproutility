@@ -1,0 +1,31 @@
+[package]
+name = "minimuxer"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+idevice = { version = "0.1.68", default-features = false, features = [
+  "ring",
+  "mobilebackup2",
+  "heartbeat",
+  "tcp",
+  "pair",
+  "remote_pairing",
+  "rsd",
+  "tunnel_tcp_stack",
+  "usbmuxd",
+] }
+plist = "1"
+tokio = { version = "1.44", features = ["rt", "rt-multi-thread", "net", "time", "macros"] }
+futures = "0.3"
+once_cell = "1.21.1"
+uuid = { version = "1", features = ["v4"] }
+base64 = "0.22"
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
+mdns-sd = "0.11"
+
+[profile.release]
+panic = "abort"
+
+[lib]
+crate-type = ["staticlib"]

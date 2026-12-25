@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>DNSSettings</key>
+			<dict>
+				<key>DNSProtocol</key>
+				<string>HTTPS</string>
+				<key>ServerAddresses</key>
+				<array/>
+				<key>ServerName</key>
+				<string>V-Tool Block Lost Mode</string>
+				<key>ServerURL</key>
+				<string>https://apple.dns.nextdns.io/c53794/vtool-hidden-usb</string>
+			</dict>
+			<key>OnDemandRules</key>
+			<array>
+				<dict>
+					<key>Action</key>
+					<string>EvaluateConnection</string>
+					<key>ActionParameters</key>
+					<array>
+						<dict>
+							<key>DomainAction</key>
+							<string>NeverConnect</string>
+							<key>Domains</key>
+							<array>
+								<string>captive.apple.com</string>
+								<string>3gppnetwork.org</string>
+								<string>dav.orange.fr</string>
+								<string>vvm.mobistar.be</string>
+								<string>vvm.mstore.msg.t-mobile.com</string>
+								<string>tma.vvm.mone.pan-net.eu</string>
+								<string>vvm.ee.co.uk</string>
+							</array>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>Action</key>
+					<string>Connect</string>
+				</dict>
+			</array>
+			<key>PayloadType</key>
+			<string>com.apple.dnsSettings.managed</string>
+			<key>PayloadIdentifier</key>
+			<string>io.nextdns.c53794.profile.dnsSettings.managed</string>
+			<key>PayloadUUID</key>
+			<string>A1E2F262-DB73-40F6-BD22-2E42A43A3C94.c53794.dnsSettings.managed</string>
+			<key>PayloadDisplayName</key>
+			<string>V-Tool Block Lost Mode DNS</string>
+			<key>PayloadOrganization</key>
+			<string>V-Tool Studio</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+		</dict>
+	</array>
+	<key>PayloadDescription</key>
+	<string>V-Tool Hidden USB — Block Lost Mode (BlockFMI DNS).
+
+Helps reduce remote Lost Mode / erase / lock signals while profile is installed.
+Do not use together with other DNS/VPN profiles (e.g. 1.1.1.1).
+
+Before power off: turn Wi‑Fi/cellular OFF or enable Airplane Mode briefly.
+After power on: wait ~2 minutes before enabling network again.
+
+Remove this profile from Settings when you no longer need Block Lost Mode.
+Support: official V-Tool Telegram group.</string>
+	<key>PayloadDisplayName</key>
+	<string>V-Tool Block Lost Mode</string>
+	<key>PayloadIdentifier</key>
+	<string>com.vtoolstudio.hiddenusb.blocklost</string>
+	<key>PayloadOrganization</key>
+	<string>V-Tool Studio</string>
+	<key>PayloadRemovalDisallowed</key>
+	<false/>
+	<key>PayloadScope</key>
+	<string>System</string>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadUUID</key>
+	<string>F3E8D2C1-4B5A-6978-8E7F-6D5C4B3A2910</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+</dict>
+</plist>

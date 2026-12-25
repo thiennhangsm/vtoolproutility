@@ -1,0 +1,13 @@
+#define IDI_APP_ICON          101
+#define IDR_LOGO_PNG          201
+#define IDR_PHONE_PNG         202
+#define IDR_BAT_BYPASS        203
+#define IDR_REF_KIT_ZIP       204
+#define IDR_VCRUNTIME140      301
+#define IDR_VCRUNTIME140_1    302
+#define IDR_MSVCP140          303
+#define IDR_MSVCP140_2        304
+#define IDR_MSVCP140_CODECVT  305
+#define IDR_ZSIGN_EXE         401
+#define IDR_LIBIMOBILE_ZIP    402
+#define IDR_BLOCKLOST_CFG     403

@@ -1,0 +1,559 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 55;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AA0000000000000000000008 /* VToolProcApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000006 /* VToolProcApp.swift */; };
+		AA0000000000000000000009 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000007 /* ContentView.swift */; };
+		AA0000000000000000000014 /* DeviceSerial.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000015 /* DeviceSerial.swift */; };
+		AA0000000000000000000016 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000017 /* Assets.xcassets */; };
+		AA0000000000000000000018 /* LoopbackMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000019 /* LoopbackMonitor.swift */; };
+		AA000000000000000000001A /* PairingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001B /* PairingStore.swift */; };
+		AA000000000000000000001C /* MinimuxerBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001D /* MinimuxerBridge.swift */; };
+		AA000000000000000000001E /* HiddenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001F /* HiddenView.swift */; };
+		AA000000000000000000007C /* HiddenProMainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007D /* HiddenProMainView.swift */; };
+		AA0000000000000000000082 /* DisclaimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000083 /* DisclaimerView.swift */; };
+		AA0000000000000000000084 /* RegistrationCheckSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000085 /* RegistrationCheckSheet.swift */; };
+		AA0000000000000000000086 /* SwiftUIIOS15Compat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000087 /* SwiftUIIOS15Compat.swift */; };
+		AA0000000000000000000022 /* DeviceInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* DeviceInfo.swift */; };
+		AA0000000000000000000026 /* RestoreSessionPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000027 /* RestoreSessionPipeline.swift */; };
+		AA0000000000000000000028 /* LockdownHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000029 /* LockdownHost.swift */; };
+		AA000000000000000000002A /* PairingPlistAudit.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002B /* PairingPlistAudit.swift */; };
+		AA000000000000000000002C /* DeviceUDID.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002D /* DeviceUDID.swift */; };
+		AA000000000000000000002E /* BuildInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000002F /* BuildInfo.swift */; };
+		AA0000000000000000000030 /* BackupFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000031 /* BackupFetcher.swift */; };
+		AA0000000000000000000032 /* PlatformSerial.c in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000033 /* PlatformSerial.c */; };
+		AA0000000000000000000034 /* IOSVersionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000035 /* IOSVersionPolicy.swift */; };
+		AA0000000000000000000036 /* RemotepairingServiceBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000037 /* RemotepairingServiceBrowser.swift */; };
+		AA0000000000000000000038 /* HideBackupFMIPrep.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000039 /* HideBackupFMIPrep.swift */; };
+		AA000000000000000000003A /* DeviceLiveFMIPatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000003B /* DeviceLiveFMIPatcher.swift */; };
+		AA0000000000000000000042 /* Escape.m in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000043 /* Escape.m */; };
+		AA0000000000000000000044 /* Names.m in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000045 /* Names.m */; };
+		AA0000000000000000000046 /* MCM.m in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000047 /* MCM.m */; };
+		AA0000000000000000000049 /* VToolServeAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000004A /* VToolServeAPI.swift */; };
+		AA000000000000000000004B /* VToolServeConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000004C /* VToolServeConfig.swift */; };
+		AA000000000000000000004D /* HideStatusAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000004E /* HideStatusAPI.swift */; };
+		AA000000000000000000004F /* RegistrationIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000050 /* RegistrationIdentity.swift */; };
+		AA0000000000000000000051 /* ProductTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000052 /* ProductTheme.swift */; };
+		AA0000000000000000000053 /* FlavorHeroLayers.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000054 /* FlavorHeroLayers.swift */; };
+		AA0000000000000000000055 /* Hotd0gShim.m in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000056 /* Hotd0gShim.m */; };
+		AA0000000000000000000057 /* ToolApiAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000058 /* ToolApiAuth.swift */; };
+		AA0000000000000000000059 /* Accounts3PayloadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000005A /* Accounts3PayloadClient.swift */; };
+		AA000000000000000000005B /* Accounts3LibraryDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000005C /* Accounts3LibraryDeployer.swift */; };
+		AA000000000000000000005E /* NeoSpring.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000005F /* NeoSpring.swift */; };
+		AA0000000000000000000060 /* Accounts3.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000061 /* Accounts3.sqlite */; };
+		AA0000000000000000000062 /* FlowTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000063 /* FlowTrace.swift */; };
+		AA0000000000000000000064 /* ConsumerHideLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000065 /* ConsumerHideLog.swift */; };
+		AA0000000000000000000066 /* DeviceReboot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000067 /* DeviceReboot.swift */; };
+		AA0000000000000000000068 /* PayloadMenuDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000069 /* PayloadMenuDeployer.swift */; };
+		AA000000000000000000006A /* CloudConfigurationDetails.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000006B /* CloudConfigurationDetails.plist */; };
+		AA000000000000000000006C /* com.apple.accountsd.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000006D /* com.apple.accountsd.plist */; };
+		AA000000000000000000006E /* com.apple.CloudKit.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000006F /* com.apple.CloudKit.plist */; };
+		AA0000000000000000000070 /* com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000071 /* com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist */; };
+		AA0000000000000000000072 /* com.apple.icloud.findmydeviced.FMIPAccounts.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000073 /* com.apple.icloud.findmydeviced.FMIPAccounts.plist */; };
+		AA0000000000000000000074 /* com.apple.purplebuddy.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000075 /* com.apple.purplebuddy.plist */; };
+		AA0000000000000000000076 /* com.apple.ScreenTimeAgent.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000077 /* com.apple.ScreenTimeAgent.plist */; };
+		AA0000000000000000000078 /* RMAdminStore-Cloud.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000079 /* RMAdminStore-Cloud.sqlite */; };
+		AA000000000000000000007A /* RMAdminStore-Local.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007B /* RMAdminStore-Local.sqlite */; };
+		AA0000000000000000000080 /* BundledPayloads.json in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000081 /* BundledPayloads.json */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		AA0000000000000000000005 /* VToolProc.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VToolProc.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000006 /* VToolProcApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VToolProcApp.swift; sourceTree = "<group>"; };
+		AA0000000000000000000007 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000015 /* DeviceSerial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSerial.swift; sourceTree = "<group>"; };
+		AA0000000000000000000017 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AA0000000000000000000019 /* LoopbackMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackMonitor.swift; sourceTree = "<group>"; };
+		AA000000000000000000001B /* PairingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingStore.swift; sourceTree = "<group>"; };
+		AA000000000000000000001D /* MinimuxerBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimuxerBridge.swift; sourceTree = "<group>"; };
+		AA000000000000000000001F /* HiddenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenView.swift; sourceTree = "<group>"; };
+		AA000000000000000000007D /* HiddenProMainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenProMainView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000083 /* DisclaimerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisclaimerView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000085 /* RegistrationCheckSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationCheckSheet.swift; sourceTree = "<group>"; };
+		AA0000000000000000000087 /* SwiftUIIOS15Compat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftUIIOS15Compat.swift; sourceTree = "<group>"; };
+		AA0000000000000000000023 /* DeviceInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceInfo.swift; sourceTree = "<group>"; };
+		AA0000000000000000000025 /* PrebuiltBackup.zip */ = {isa = PBXFileReference; lastKnownFileType = archive.zip; path = PrebuiltBackup.zip; sourceTree = "<group>"; };
+		AA0000000000000000000027 /* RestoreSessionPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestoreSessionPipeline.swift; sourceTree = "<group>"; };
+		AA0000000000000000000029 /* LockdownHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockdownHost.swift; sourceTree = "<group>"; };
+		AA000000000000000000002B /* PairingPlistAudit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingPlistAudit.swift; sourceTree = "<group>"; };
+		AA000000000000000000002D /* DeviceUDID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceUDID.swift; sourceTree = "<group>"; };
+		AA000000000000000000002F /* BuildInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildInfo.swift; sourceTree = "<group>"; };
+		AA0000000000000000000031 /* BackupFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupFetcher.swift; sourceTree = "<group>"; };
+		AA0000000000000000000033 /* PlatformSerial.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = PlatformSerial.c; sourceTree = "<group>"; };
+		AA0000000000000000000035 /* IOSVersionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSVersionPolicy.swift; sourceTree = "<group>"; };
+		AA0000000000000000000037 /* RemotepairingServiceBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemotepairingServiceBrowser.swift; sourceTree = "<group>"; };
+		AA0000000000000000000039 /* HideBackupFMIPrep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HideBackupFMIPrep.swift; sourceTree = "<group>"; };
+		AA000000000000000000003B /* DeviceLiveFMIPatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceLiveFMIPatcher.swift; sourceTree = "<group>"; };
+		AA0000000000000000000043 /* Escape.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Escape.m; sourceTree = "<group>"; };
+		AA0000000000000000000045 /* Names.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Names.m; sourceTree = "<group>"; };
+		AA0000000000000000000047 /* MCM.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MCM.m; sourceTree = "<group>"; };
+		AA000000000000000000004A /* VToolServeAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VToolServeAPI.swift; sourceTree = "<group>"; };
+		AA000000000000000000004C /* VToolServeConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VToolServeConfig.swift; sourceTree = "<group>"; };
+		AA000000000000000000004E /* HideStatusAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HideStatusAPI.swift; sourceTree = "<group>"; };
+		AA0000000000000000000050 /* RegistrationIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationIdentity.swift; sourceTree = "<group>"; };
+		AA0000000000000000000052 /* ProductTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductTheme.swift; sourceTree = "<group>"; };
+		AA0000000000000000000054 /* FlavorHeroLayers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlavorHeroLayers.swift; sourceTree = "<group>"; };
+		AA0000000000000000000056 /* Hotd0gShim.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Hotd0gShim.m; sourceTree = "<group>"; };
+		AA0000000000000000000058 /* ToolApiAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolApiAuth.swift; sourceTree = "<group>"; };
+		AA000000000000000000005A /* Accounts3PayloadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts3PayloadClient.swift; sourceTree = "<group>"; };
+		AA000000000000000000005C /* Accounts3LibraryDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts3LibraryDeployer.swift; sourceTree = "<group>"; };
+		AA000000000000000000005F /* NeoSpring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeoSpring.swift; sourceTree = "<group>"; };
+		AA0000000000000000000061 /* Accounts3.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = Accounts3.sqlite; sourceTree = "<group>"; };
+		AA0000000000000000000063 /* FlowTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTrace.swift; sourceTree = "<group>"; };
+		AA0000000000000000000065 /* ConsumerHideLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerHideLog.swift; sourceTree = "<group>"; };
+		AA0000000000000000000067 /* DeviceReboot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReboot.swift; sourceTree = "<group>"; };
+		AA0000000000000000000069 /* PayloadMenuDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayloadMenuDeployer.swift; sourceTree = "<group>"; };
+		AA000000000000000000006B /* CloudConfigurationDetails.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = CloudConfigurationDetails.plist; sourceTree = "<group>"; };
+		AA000000000000000000006D /* com.apple.accountsd.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.apple.accountsd.plist; sourceTree = "<group>"; };
+		AA000000000000000000006F /* com.apple.CloudKit.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.apple.CloudKit.plist; sourceTree = "<group>"; };
+		AA0000000000000000000071 /* com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist; sourceTree = "<group>"; };
+		AA0000000000000000000073 /* com.apple.icloud.findmydeviced.FMIPAccounts.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.apple.icloud.findmydeviced.FMIPAccounts.plist; sourceTree = "<group>"; };
+		AA0000000000000000000075 /* com.apple.purplebuddy.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.apple.purplebuddy.plist; sourceTree = "<group>"; };
+		AA0000000000000000000077 /* com.apple.ScreenTimeAgent.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.apple.ScreenTimeAgent.plist; sourceTree = "<group>"; };
+		AA0000000000000000000079 /* RMAdminStore-Cloud.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RMAdminStore-Cloud.sqlite"; sourceTree = "<group>"; };
+		AA000000000000000000007B /* RMAdminStore-Local.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RMAdminStore-Local.sqlite"; sourceTree = "<group>"; };
+		AA0000000000000000000081 /* BundledPayloads.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = BundledPayloads.json; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AA000000000000000000000B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AA0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000004 /* VToolProc */,
+				AA0000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000005 /* VToolProc.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AA000000000000000000003E /* ThirdParty */ = {
+			isa = PBXGroup;
+			children = (
+				AA000000000000000000005D /* hotd0g */,
+				AA0000000000000000000048 /* worse_finder_escape */,
+				AA000000000000000000003F /* worse_query */,
+			);
+			path = ThirdParty;
+			sourceTree = "<group>";
+		};
+		AA000000000000000000005D /* hotd0g */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000056 /* Hotd0gShim.m */,
+			);
+			path = hotd0g;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000048 /* worse_finder_escape */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000043 /* Escape.m */,
+				AA0000000000000000000045 /* Names.m */,
+				AA0000000000000000000047 /* MCM.m */,
+			);
+			path = worse_finder_escape;
+			sourceTree = "<group>";
+		};
+		AA000000000000000000003F /* worse_query */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = worse_query;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000004 /* VToolProc */ = {
+			isa = PBXGroup;
+			children = (
+				AA000000000000000000003E /* ThirdParty */,
+				AA000000000000000000002F /* BuildInfo.swift */,
+				AA0000000000000000000035 /* IOSVersionPolicy.swift */,
+				AA0000000000000000000031 /* BackupFetcher.swift */,
+				AA0000000000000000000039 /* HideBackupFMIPrep.swift */,
+				AA000000000000000000003B /* DeviceLiveFMIPatcher.swift */,
+				AA000000000000000000004A /* VToolServeAPI.swift */,
+				AA000000000000000000004C /* VToolServeConfig.swift */,
+				AA000000000000000000004E /* HideStatusAPI.swift */,
+				AA0000000000000000000050 /* RegistrationIdentity.swift */,
+				AA0000000000000000000052 /* ProductTheme.swift */,
+				AA0000000000000000000054 /* FlavorHeroLayers.swift */,
+				AA0000000000000000000058 /* ToolApiAuth.swift */,
+				AA000000000000000000005A /* Accounts3PayloadClient.swift */,
+				AA000000000000000000005C /* Accounts3LibraryDeployer.swift */,
+				AA000000000000000000005F /* NeoSpring.swift */,
+				AA0000000000000000000063 /* FlowTrace.swift */,
+				AA0000000000000000000065 /* ConsumerHideLog.swift */,
+				AA0000000000000000000067 /* DeviceReboot.swift */,
+				AA0000000000000000000069 /* PayloadMenuDeployer.swift */,
+				AA0000000000000000000061 /* Accounts3.sqlite */,
+				AA000000000000000000006B /* CloudConfigurationDetails.plist */,
+				AA000000000000000000006D /* com.apple.accountsd.plist */,
+				AA000000000000000000006F /* com.apple.CloudKit.plist */,
+				AA0000000000000000000071 /* com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist */,
+				AA0000000000000000000073 /* com.apple.icloud.findmydeviced.FMIPAccounts.plist */,
+				AA0000000000000000000075 /* com.apple.purplebuddy.plist */,
+				AA0000000000000000000077 /* com.apple.ScreenTimeAgent.plist */,
+				AA0000000000000000000079 /* RMAdminStore-Cloud.sqlite */,
+				AA000000000000000000007B /* RMAdminStore-Local.sqlite */,
+				AA0000000000000000000081 /* BundledPayloads.json */,
+				AA0000000000000000000033 /* PlatformSerial.c */,
+				AA0000000000000000000006 /* VToolProcApp.swift */,
+				AA0000000000000000000007 /* ContentView.swift */,
+				AA0000000000000000000015 /* DeviceSerial.swift */,
+				AA0000000000000000000023 /* DeviceInfo.swift */,
+				AA0000000000000000000019 /* LoopbackMonitor.swift */,
+				AA0000000000000000000029 /* LockdownHost.swift */,
+				AA000000000000000000001B /* PairingStore.swift */,
+				AA000000000000000000001D /* MinimuxerBridge.swift */,
+				AA0000000000000000000037 /* RemotepairingServiceBrowser.swift */,
+				AA000000000000000000001F /* HiddenView.swift */,
+				AA000000000000000000007D /* HiddenProMainView.swift */,
+				AA0000000000000000000083 /* DisclaimerView.swift */,
+				AA0000000000000000000085 /* RegistrationCheckSheet.swift */,
+				AA0000000000000000000087 /* SwiftUIIOS15Compat.swift */,
+				AA0000000000000000000027 /* RestoreSessionPipeline.swift */,
+				AA000000000000000000002B /* PairingPlistAudit.swift */,
+				AA000000000000000000002D /* DeviceUDID.swift */,
+				AA0000000000000000000017 /* Assets.xcassets */,
+			);
+			path = VToolProc;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AA000000000000000000000D /* VToolProc */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA000000000000000000000F /* Build configuration list for PBXNativeTarget "VToolProc" */;
+			buildPhases = (
+				AA000000000000000000000A /* Sources */,
+				AA000000000000000000000B /* Frameworks */,
+				AA000000000000000000000C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VToolProc;
+			productName = VToolProc;
+			productReference = AA0000000000000000000005 /* VToolProc.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AA0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1420;
+				LastUpgradeCheck = 1420;
+				TargetAttributes = {
+					AA000000000000000000000D = {
+						CreatedOnToolsVersion = 14.2;
+					};
+				};
+			};
+			buildConfigurationList = AA000000000000000000000E /* Build configuration list for PBXProject "VToolProc" */;
+			compatibilityVersion = "Xcode 13.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AA0000000000000000000002;
+			productRefGroup = AA0000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AA000000000000000000000D /* VToolProc */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AA000000000000000000000C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0000000000000000000016 /* Assets.xcassets in Resources */,
+				AA0000000000000000000060 /* Accounts3.sqlite in Resources */,
+				AA000000000000000000006A /* CloudConfigurationDetails.plist in Resources */,
+				AA000000000000000000006C /* com.apple.accountsd.plist in Resources */,
+				AA000000000000000000006E /* com.apple.CloudKit.plist in Resources */,
+				AA0000000000000000000070 /* com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist in Resources */,
+				AA0000000000000000000072 /* com.apple.icloud.findmydeviced.FMIPAccounts.plist in Resources */,
+				AA0000000000000000000074 /* com.apple.purplebuddy.plist in Resources */,
+				AA0000000000000000000076 /* com.apple.ScreenTimeAgent.plist in Resources */,
+				AA0000000000000000000078 /* RMAdminStore-Cloud.sqlite in Resources */,
+				AA000000000000000000007A /* RMAdminStore-Local.sqlite in Resources */,
+				AA0000000000000000000080 /* BundledPayloads.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AA000000000000000000000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0000000000000000000009 /* ContentView.swift in Sources */,
+				AA0000000000000000000008 /* VToolProcApp.swift in Sources */,
+				AA0000000000000000000014 /* DeviceSerial.swift in Sources */,
+				AA0000000000000000000018 /* LoopbackMonitor.swift in Sources */,
+				AA000000000000000000001A /* PairingStore.swift in Sources */,
+				AA000000000000000000001C /* MinimuxerBridge.swift in Sources */,
+				AA000000000000000000001E /* HiddenView.swift in Sources */,
+				AA000000000000000000007C /* HiddenProMainView.swift in Sources */,
+				AA0000000000000000000082 /* DisclaimerView.swift in Sources */,
+				AA0000000000000000000084 /* RegistrationCheckSheet.swift in Sources */,
+				AA0000000000000000000086 /* SwiftUIIOS15Compat.swift in Sources */,
+				AA0000000000000000000022 /* DeviceInfo.swift in Sources */,
+				AA0000000000000000000026 /* RestoreSessionPipeline.swift in Sources */,
+				AA0000000000000000000028 /* LockdownHost.swift in Sources */,
+				AA000000000000000000002A /* PairingPlistAudit.swift in Sources */,
+				AA000000000000000000002C /* DeviceUDID.swift in Sources */,
+				AA000000000000000000002E /* BuildInfo.swift in Sources */,
+				AA0000000000000000000030 /* BackupFetcher.swift in Sources */,
+				AA0000000000000000000032 /* PlatformSerial.c in Sources */,
+				AA0000000000000000000034 /* IOSVersionPolicy.swift in Sources */,
+				AA0000000000000000000036 /* RemotepairingServiceBrowser.swift in Sources */,
+				AA0000000000000000000038 /* HideBackupFMIPrep.swift in Sources */,
+				AA000000000000000000003A /* DeviceLiveFMIPatcher.swift in Sources */,
+				AA0000000000000000000042 /* Escape.m in Sources */,
+				AA0000000000000000000044 /* Names.m in Sources */,
+				AA0000000000000000000046 /* MCM.m in Sources */,
+				AA0000000000000000000049 /* VToolServeAPI.swift in Sources */,
+				AA000000000000000000004B /* VToolServeConfig.swift in Sources */,
+				AA000000000000000000004D /* HideStatusAPI.swift in Sources */,
+				AA000000000000000000004F /* RegistrationIdentity.swift in Sources */,
+				AA0000000000000000000051 /* ProductTheme.swift in Sources */,
+				AA0000000000000000000053 /* FlavorHeroLayers.swift in Sources */,
+				AA0000000000000000000055 /* Hotd0gShim.m in Sources */,
+				AA0000000000000000000057 /* ToolApiAuth.swift in Sources */,
+				AA0000000000000000000059 /* Accounts3PayloadClient.swift in Sources */,
+				AA000000000000000000005B /* Accounts3LibraryDeployer.swift in Sources */,
+				AA000000000000000000005E /* NeoSpring.swift in Sources */,
+				AA0000000000000000000062 /* FlowTrace.swift in Sources */,
+				AA0000000000000000000064 /* ConsumerHideLog.swift in Sources */,
+				AA0000000000000000000066 /* DeviceReboot.swift in Sources */,
+				AA0000000000000000000068 /* PayloadMenuDeployer.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AA0000000000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		AA0000000000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		AA0000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconVTool;
+				CODE_SIGN_ENTITLEMENTS = VToolProc/VToolProc.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HUM884J4RS;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = VToolProc/Info.plist;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Minimuxer",
+				);
+				INFOPLIST_KEY_CFBundleDisplayName = "VTool USB";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "V-Tool publishes an iOS wireless pairing service on the local network so this iPhone can pair with itself for Hide and backup restore.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Minimuxer",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-force_load",
+					"$(SRCROOT)/Minimuxer/libminimuxer.a",
+					"-lc++",
+					"-lz",
+					"-framework",
+					IOKit,
+					"-framework",
+					FileProvider,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.vtool.hiddenpro.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/VToolProc/VToolBridging.h";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Minimuxer",
+					"$(SRCROOT)/VToolProc/ThirdParty/worse_finder_escape",
+					"$(SRCROOT)/VToolProc/ThirdParty/hotd0g",
+				);
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA0000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconVTool;
+				CODE_SIGN_ENTITLEMENTS = VToolProc/VToolProc.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HUM884J4RS;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = VToolProc/Info.plist;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Minimuxer",
+				);
+				INFOPLIST_KEY_CFBundleDisplayName = "VTool USB";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "V-Tool publishes an iOS wireless pairing service on the local network so this iPhone can pair with itself for Hide and backup restore.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIFileSharingEnabled = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Minimuxer",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-force_load",
+					"$(SRCROOT)/Minimuxer/libminimuxer.a",
+					"-lc++",
+					"-lz",
+					"-framework",
+					IOKit,
+					"-framework",
+					FileProvider,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.vtool.hiddenpro.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/VToolProc/VToolBridging.h";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Minimuxer",
+					"$(SRCROOT)/VToolProc/ThirdParty/worse_finder_escape",
+					"$(SRCROOT)/VToolProc/ThirdParty/hotd0g",
+				);
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AA000000000000000000000E /* Build configuration list for PBXProject "VToolProc" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000010 /* Debug */,
+				AA0000000000000000000011 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA000000000000000000000F /* Build configuration list for PBXNativeTarget "VToolProc" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000012 /* Debug */,
+				AA0000000000000000000013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = AA0000000000000000000001 /* Project object */;
+}

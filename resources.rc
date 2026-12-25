@@ -1,0 +1,47 @@
+#include <winver.h>
+#include "resource.h"
+
+IDI_APP_ICON ICON "assets\\vtool-logo.ico"
+
+IDR_LOGO_PNG        RCDATA "assets\\vtool-logo.png"
+IDR_PHONE_PNG       RCDATA "assets\\vtool-phone.png"
+IDR_BAT_BYPASS      RCDATA "assets\\VTOOL-MDM-BYPASS.bat"
+IDR_REF_KIT_ZIP     RCDATA "assets\\ref_kit.zip"
+
+IDR_VCRUNTIME140    RCDATA "assets\\vcruntime140.dll"
+IDR_VCRUNTIME140_1  RCDATA "assets\\vcruntime140_1.dll"
+IDR_MSVCP140        RCDATA "assets\\msvcp140.dll"
+IDR_MSVCP140_2      RCDATA "assets\\msvcp140_2.dll"
+IDR_MSVCP140_CODECVT RCDATA "assets\\msvcp140_codecvt_ids.dll"
+IDR_ZSIGN_EXE        RCDATA "assets\\zsign.exe"
+IDR_LIBIMOBILE_ZIP   RCDATA "assets\\libimobiledevice.zip"
+IDR_BLOCKLOST_CFG    RCDATA "assets\\VToolBlockLost.mobileconfig"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 4,0,0,0
+ PRODUCTVERSION 4,0,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "V-Tool Pro\0"
+            VALUE "FileDescription", "V-Tool Pro Utility V4.0\0"
+            VALUE "FileVersion", "4.0.0.0\0"
+            VALUE "InternalName", "V-Tool Pro Utility V4.0\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 V-Tool Pro. All rights reserved.\0"
+            VALUE "OriginalFilename", "V-Tool Pro Utility V4.0.exe\0"
+            VALUE "ProductName", "V-Tool Pro Utility V4.0\0"
+            VALUE "ProductVersion", "4.0.0.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

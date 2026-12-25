@@ -1,0 +1,413 @@
+// Jackson Coxson
+
+use std::fs::File;
+use std::io::{Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4, TcpListener};
+use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::RwLock;
+
+use log::{error, info, trace, warn};
+use once_cell::sync::Lazy;
+use plist::{Dictionary, Value};
+
+use crate::{heartbeat::start_beat, plist_to_bytes, raw_packet::RawPacket, Errors};
+
+#[swift_bridge::bridge]
+mod ffi {
+    #[swift_bridge(already_declared, swift_name = "MinimuxerError")]
+    enum Errors {}
+
+    extern "Rust" {
+        fn start(pairing_file: String, log_path: String) -> Result<(), Errors>;
+        fn startWithLogger(
+            pairing_file: String,
+            log_path: String,
+            is_console_logging_enabled: bool,
+        ) -> Result<(), Errors>;
+        fn target_minimuxer_address();
+    }
+}
+
+const LISTEN_PORT: u16 = 27015;
+static LISTENER_STARTED: AtomicBool = AtomicBool::new(false);
+static ACTIVE_PAIRING: Lazy<RwLock<Option<Dictionary>>> = Lazy::new(|| RwLock::new(None));
+
+pub fn listen(pairing_file: Dictionary) {
+    if let Ok(mut guard) = ACTIVE_PAIRING.write() {
+        *guard = Some(pairing_file);
+    }
+    if LISTENER_STARTED.swap(true, Ordering::SeqCst) {
+        info!("Muxer listener already running; updated active pairing record");
+        return;
+    }
+
+    std::thread::Builder::new()
+        .name("muxer".to_string())
+        .spawn(move || {
+            // Create the listener
+            let mut listener = match TcpListener::bind(SocketAddrV4::new(
+                Ipv4Addr::from_str("127.0.0.1").unwrap(),
+                LISTEN_PORT,
+            )) {
+                Ok(l) => l,
+                Err(e) => {
+                    error!("Failed to bind muxer listener on 127.0.0.1:{LISTEN_PORT}: {e:?}");
+                    LISTENER_STARTED.store(false, Ordering::SeqCst);
+                    return;
+                }
+            };
+            let mut retries = 0;
+            info!("Starting listener");
+            loop {
+                // Listen for requests
+                let (mut stream, _) = match listener.accept() {
+                    Ok(s) => s,
+                    Err(_) => {
+                        retries += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+
+                        if retries < 50 {
+                            continue;
+                        } else {
+                            // Rebind
+                            warn!("minimuxer is rebinding to the muxer socket!!");
+                            std::mem::drop(listener);
+                            loop {
+                                listener = match TcpListener::bind(SocketAddrV4::new(
+                                    Ipv4Addr::from_str("127.0.0.1").unwrap(),
+                                    LISTEN_PORT,
+                                )) {
+                                    Ok(l) => l,
+                                    Err(_) => {
+                                        std::thread::sleep(std::time::Duration::from_millis(50));
+                                        continue;
+                                    }
+                                };
+                                break;
+                            }
+                            info!("minimuxer has bound successfully");
+                            retries = 0;
+
+                            continue;
+                        }
+                    }
+                };
+                retries = 0;
+
+                // Read the packet
+                let mut buf = [0u8; 0xfff];
+                let mut size = match stream.read(&mut buf) {
+                    Ok(0) => continue,
+                    Ok(s) => s,
+                    Err(e) => {
+                        trace!("read error: {e:?}");
+                        continue;
+                    }
+                };
+
+                // Detect if only header was sent
+                if size == 16 {
+                    let mut buf2 = [0u8; 0xfff];
+                    let new_size = match stream.read(&mut buf2) {
+                        Ok(s) => s,
+                        Err(_) => continue,
+                    };
+                    let mut i = size;
+                    for o in buf2 {
+                        if i == buf.len() - 1 {
+                            continue;
+                        }
+                        buf[i] = o;
+                        i += 1;
+                    }
+                    size += new_size;
+                }
+
+                let packet: RawPacket = match buf[..size].try_into() {
+                    Ok(p) => p,
+                    Err(e) => {
+                        trace!("invalid usbmuxd packet ({size} bytes): {e:?}");
+                        continue;
+                    }
+                };
+
+                let pairing_snapshot = match ACTIVE_PAIRING.read() {
+                    Ok(guard) => match guard.as_ref() {
+                        Some(p) => p.clone(),
+                        None => continue,
+                    },
+                    Err(_) => continue,
+                };
+
+                // Handle the request
+                let response = match handle_packet(&packet, &pairing_snapshot) {
+                    Ok(res) => res,
+                    Err(e) => {
+                        trace!("handle_packet error: {e:?}");
+                        continue;
+                    }
+                };
+
+                let to_return: Vec<u8> = RawPacket::new(response, 1, 8, packet.tag).into();
+                if let Err(e) = stream.write_all(&to_return) {
+                    trace!("write error: {e:?}");
+                    continue;
+                }
+            }
+        })
+        .unwrap();
+}
+
+#[derive(Debug)]
+enum HandlePacketError {
+    BadPacket,
+    UnknownMessageType,
+    BadPairingFile,
+}
+
+fn handle_packet(
+    packet: &RawPacket,
+    pairing_file: &Dictionary,
+) -> Result<Value, HandlePacketError> {
+    let message_type = packet
+        .plist
+        .as_dictionary()
+        .ok_or(HandlePacketError::BadPacket)?
+        .get("MessageType")
+        .ok_or(HandlePacketError::BadPacket)?
+        .as_string()
+        .ok_or(HandlePacketError::BadPacket)?;
+    trace!("Handling {message_type}");
+
+    match message_type {
+        "ListDevices" | "Listen" => {
+            // Get the device UDID from the pairing file
+            let udid = pairing_file
+                .get("UDID")
+                .ok_or(HandlePacketError::BadPairingFile)?
+                .as_string()
+                .ok_or(HandlePacketError::BadPairingFile)?;
+
+            /*
+            {
+                DeviceList: [
+                    {
+                        DeviceID: 420
+                        MessageType: Attached
+                        Properties: {
+                            ConnetionType: "Network"
+                            DeviceID: 420
+                            EscapedFullServiceName: "yurmomlolllllll"
+                            InterfaceIndex: 69
+                            NetworkAddress: 10.7.0.1 as bytes
+                            SerialNumber: "<udid>""
+                        }
+                    }
+                ]
+            }
+            */
+
+            let mut properties = Dictionary::new();
+            properties.insert("ConnectionType".to_string(), "Network".into());
+            properties.insert("DeviceID".to_string(), 420.into());
+            properties.insert(
+                "EscapedFullServiceName".to_string(),
+                "yurmomlolllllll".into(),
+            );
+            properties.insert("InterfaceIndex".to_string(), 69.into());
+            properties.insert(
+                "NetworkAddress".to_string(),
+                Value::Data(
+                    convert_ip(IpAddr::V4(Ipv4Addr::from_str("10.7.0.1").unwrap())).to_vec(),
+                ),
+            );
+            properties.insert("SerialNumber".to_string(), udid.into());
+
+            let mut device = Dictionary::new();
+            device.insert("DeviceID".to_string(), 420.into());
+            device.insert("MessageType".to_string(), "Attached".into());
+            device.insert("Properties".to_string(), properties.into());
+
+            let mut output = Dictionary::new();
+            output.insert("DeviceList".to_string(), vec![device.into()].into());
+            Ok(output.into())
+        }
+        "ReadPairRecord" => {
+            let mut output = Dictionary::new();
+            output.insert(
+                "PairRecordData".to_string(),
+                Value::Data(plist_to_bytes(pairing_file)),
+            );
+            Ok(output.into())
+        }
+        // DEVELOPER NOTE: if you are getting UnknownMessageType errors, the best way to implement a message type is to search for it (for example ReadBUID) in the libimobiledevice org: https://github.com/search?q=org%3Alibimobiledevice+ReadBUID&type=code
+        // Once you find how usbmuxd sends the message (or how libusbmuxd receives the message), you can reimplement it in this function.
+        _ => Err(HandlePacketError::UnknownMessageType),
+    }
+}
+
+fn convert_ip(ip: IpAddr) -> [u8; 152] {
+    let mut data = [0u8; 152];
+    match ip {
+        IpAddr::V4(ip_addr) => {
+            data[0] = 10;
+            data[1] = 0x02;
+            data[2] = 0x00;
+            data[3] = 0x00;
+            let mut i = 4;
+            for byte in ip_addr.octets() {
+                data[i] = byte;
+                i += 1;
+            }
+        }
+        IpAddr::V6(ip_addr) => {
+            data[0] = 28;
+            data[1] = 0x1E;
+            data[2] = 0x00;
+            data[3] = 0x00;
+            data[4] = 0x00;
+            data[5] = 0x00;
+            data[6] = 0x00;
+            let mut i = 16;
+            for byte in ip_addr.octets() {
+                data[i] = byte;
+                i += 1;
+            }
+        }
+    }
+    // Start from the back and fill with zeros
+    let mut i = data.len() - 2;
+    while i > 0 {
+        if data[i] != 0 {
+            break;
+        }
+        data[i] = 0;
+        i -= 1;
+    }
+
+    data
+}
+
+#[cfg(not(test))]
+pub static STARTED: AtomicBool = AtomicBool::new(false);
+#[cfg(test)]
+pub static STARTED: AtomicBool = AtomicBool::new(true); // minimuxer won't start in tests
+
+/// Starts the muxer and heartbeat client
+pub fn start(pairing_file: String, log_path: String) -> crate::Res<()> {
+    startWithLogger(pairing_file, log_path, true)
+}
+
+pub fn start_from_pairing_path(pairing_path: &str, log_dir: &str) -> crate::Res<()> {
+    let pairing_bytes = std::fs::read(pairing_path).map_err(|_| Errors::PairingFile)?;
+    start_with_bytes(&pairing_bytes, log_dir.to_string(), true)
+}
+
+pub fn startWithLogger(
+    pairing_file: String,
+    log_path: String,
+    is_console_logging_enabled: bool,
+) -> crate::Res<()> {
+    start_with_bytes(pairing_file.as_bytes(), log_path, is_console_logging_enabled)
+}
+
+fn start_with_bytes(
+    pairing_bytes: &[u8],
+    log_path: String,
+    is_console_logging_enabled: bool,
+) -> crate::Res<()> {
+    use fern::Dispatch;
+    use log::LevelFilter;
+
+    let log_path_resolved = if log_path.starts_with("file://") {
+        format!("{}/minimuxer.log", &log_path[7..])
+    } else {
+        format!("{}/minimuxer.log", log_path.trim_end_matches('/'))
+    };
+
+    if STARTED.load(Ordering::Relaxed) {
+        info!("Already started minimuxer, skipping");
+        return Ok(());
+    } else {
+        let _ = std::fs::remove_file(&log_path_resolved);
+    }
+
+    let mut logger = Dispatch::new().format(|out, message, record| {
+        out.finish(format_args!(
+            "{} [{}] {}: {}",
+            chrono::Local::now().format("%X"),
+            record.level(),
+            record.target(),
+            message
+        ))
+    });
+
+    if is_console_logging_enabled {
+        logger = logger.chain(
+            Dispatch::new()
+                .level(LevelFilter::Trace)
+                .level_for("plist_plus", LevelFilter::Off)
+                .level_for("goblin", LevelFilter::Off)
+                .level_for("reqwest", LevelFilter::Off)
+                .level_for("want", LevelFilter::Off)
+                .level_for("mio", LevelFilter::Off)
+                .level_for("hyper", LevelFilter::Off)
+                .level_for("tracing", LevelFilter::Off)
+                .chain(std::io::stdout()),
+        );
+    }
+
+    if let Some(parent) = std::path::Path::new(&log_path_resolved).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(log_file) = File::create(&log_path_resolved) {
+        logger = logger.chain(
+            Dispatch::new()
+                .level(LevelFilter::Off)
+                .level_for("minimuxer", LevelFilter::Info)
+                .level_for("rusty_libimobiledevice", LevelFilter::Error)
+                .level_for("idevice", LevelFilter::Debug)
+                .chain(log_file),
+        );
+    }
+
+    if logger.apply().is_ok() {
+        info!("Logger initialized!!");
+    }
+
+    let pairing_file: Dictionary = match plist::from_bytes(pairing_bytes) {
+        Ok(p) => p,
+        Err(e) => {
+            error!("Failed to convert pairing file to plist!! {e:?}");
+            return Err(Errors::PairingFile);
+        }
+    };
+
+    match pairing_file.get("UDID") {
+        Some(u) => match u.as_string() {
+            Some(_) => {}
+            None => {
+                error!("Couldn't convert UDID to string");
+                return Err(Errors::PairingFile);
+            }
+        },
+        None => {
+            error!("Couldn't get UDID");
+            return Err(Errors::PairingFile);
+        }
+    };
+
+    target_minimuxer_address();
+    listen(pairing_file);
+    start_beat();
+
+    info!("minimuxer has started!");
+    STARTED.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Sets the current environment variable for libusbmuxd to localhost
+pub fn target_minimuxer_address() {
+    std::env::set_var("USBMUXD_SOCKET_ADDRESS", format!("127.0.0.1:{LISTEN_PORT}"));
+}

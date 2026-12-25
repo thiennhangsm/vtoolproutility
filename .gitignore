@@ -1,0 +1,12 @@
+/build/
+/out/
+*.obj
+*.tlog
+*.pdb
+*.ilk
+*.res
+*.log
+*.tmp
+__pycache__/
+*.pyc
+.vs/
