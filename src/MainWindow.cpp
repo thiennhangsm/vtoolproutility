@@ -250,7 +250,7 @@ struct ServiceCardInfo {
 
 const ServiceCardInfo kServiceCards[3] = {
     {RGB(37, 99, 235), L"Hide iCloud (iOS 18 - 26)", L"Direct USB Mode \u2014 No Companion App Required"},
-    {RGB(124, 58, 237), L"Hide iCloud (iOS 27+)", L"Companion App Mode \u2014 Step 1: Install App \x00B7 Step 2: Start"},
+    {RGB(124, 58, 237), L"Hide iCloud (iOS 27+)", L"Supports up to iOS 27.3.1 \u2014 Step 1: Install App \x00B7 Step 2: Start"},
     {RGB(234, 88, 12), L"Bypass MDM (All iOS)", L"MDM Profile Removal \u2014 Keep Wi-Fi OFF After Restart"},
 };
 
@@ -971,7 +971,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
     const float pulse = (std::sinf(animT * 4.5f) + 1.0f) * 0.5f;
 
     const COLORREF softTints[3] = {RGB(239, 246, 255), RGB(245, 243, 255), RGB(255, 247, 237)};
-    const wchar_t* shortSubs[3] = {L"Direct USB \x00B7 No App", L"Install App \x00B7 USB Sync", L"Direct USB \x00B7 Remove MDM"};
+    const wchar_t* shortSubs[3] = {L"Direct USB \x00B7 No App", L"Up to iOS 27.3.1 \x00B7 App Sync", L"Direct USB \x00B7 Remove MDM"};
 
     const int sRowH = 54;
     const int sGap = 8;
@@ -1368,7 +1368,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
         const int recIdx = (iosMajor >= 27) ? 1 : (iosMajor > 0 ? 0 : -1);
         const wchar_t* itemDescs[3] = {
             L"Direct USB mode (no app needed). Best for iOS 18.0 \x2013 26.x.",
-            L"Step 1: Click Install App & open VTool USB. Step 2: Click Start Now.",
+            L"Supports iOS 27.0 \x2013 27.3.1. Step 1: Install App & open VTool USB. Step 2: Start.",
             L"Remove MDM Remote Management profile via USB (supports all iOS).",
         };
 
@@ -2026,7 +2026,7 @@ void MainWindow::SetServiceMode(ServiceMode mode) {
     if (mode == ServiceMode::HiddenIos18_26) {
         SetProgress(0, L"Hide iCloud (iOS 18 - 26) ready \x2014 Direct USB (no app needed)");
     } else if (mode == ServiceMode::HiddenIos27) {
-        SetProgress(0, L"Hide iCloud (iOS 27+) ready \x2014 Step 1: Install App \x00B7 Step 2: Start Now");
+        SetProgress(0, L"Hide iCloud (up to iOS 27.3.1) \x2014 Step 1: Install App \x00B7 Step 2: Start Now");
     } else {
         SetProgress(0, deviceConnected_ ? L"Bypass MDM (All iOS) ready \x2014 Click Start Now"
                                       : L"Waiting for device...");
