@@ -1241,7 +1241,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
 
         Gdiplus::Font fGateHead(L"Segoe UI Semibold", 11.8f, Gdiplus::FontStyleBold);
         const std::wstring devSummary =
-            deviceConnected_ ? (valModel_ + L"  \x2022  iOS " + valIos_) : L"Connect Your iPhone / iPad";
+            deviceConnected_ ? (valModel_ + L"  \x2022  iOS " + valIos_) : L"Connect Apple Device";
         g.DrawString(devSummary.c_str(), -1, &fGateHead,
                      Gdiplus::RectF((float)(cardX + 20), (float)(cardY + 74), (float)(cardW - 40), 26.0f), &fmtCenter,
                      &bPrimary);
