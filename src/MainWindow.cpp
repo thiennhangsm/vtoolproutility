@@ -1736,7 +1736,6 @@ void MainWindow::UpdateDeviceUi(const DeviceSnapshot& snap, bool verbose) {
         checkedSerial_.clear();
         serialOutcome_.reset();
         serialOk_ = false;
-        menuChosen_ = false;
         lastSerialCheck_ = {};
         lastErrorStatus_.clear();
         statusIsError_ = false;
@@ -1749,7 +1748,6 @@ void MainWindow::UpdateDeviceUi(const DeviceSnapshot& snap, bool verbose) {
     if (lastSnap_.has_value() && !WinUtil::IEquals(lastSnap_->udid, snap.udid)) {
         lastErrorStatus_.clear();
         statusIsError_ = false;
-        menuChosen_ = false;
     }
     lastSnap_ = snap;
     valModel_ = DisplayValue(snap.friendlyModelName);

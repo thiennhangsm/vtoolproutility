@@ -163,8 +163,8 @@ private:
     bool statusIsError_ = false;
     std::wstring btnText_ = L"Start Now";
 
-    ServiceMode serviceMode_ = ServiceMode::HiddenMdm;
-    bool menuChosen_ = false;
+    ServiceMode serviceMode_ = ServiceMode::HiddenIos18_26;
+    bool menuChosen_ = true;
     bool hideTweaks_[6] = {false, false, true, true, false, true};
     RECT serviceRowRects_[3]{};
     RECT menuPickerRects_[3]{};
