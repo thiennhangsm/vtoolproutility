@@ -1,7 +1,10 @@
 import SwiftUI
+import UIKit
 
 @main
 struct VToolProcApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
     init() {
         if BuildInfo.showInternalDiagnostics {
             FlowTrace.installCrashMarkers()
@@ -14,9 +17,26 @@ struct VToolProcApp: App {
         }
     }
 
+    private func keepScreenAwake() {
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = true
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             HiddenProMainView()
+                .onAppear {
+                    keepScreenAwake()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    keepScreenAwake()
+                }
+        }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase == .active {
+                keepScreenAwake()
+            }
         }
     }
 }

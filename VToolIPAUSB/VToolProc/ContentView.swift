@@ -186,7 +186,7 @@ struct ContentView: View {
             refreshDeviceIdentity()
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+            UIApplication.shared.isIdleTimerDisabled = true
             pairingWatcherTask?.cancel()
             localNetworkKickBrowser?.stop()
         }
@@ -2211,7 +2211,7 @@ struct ContentView: View {
 
         if BuildInfo.deferHideBackupRestore {
             UIApplication.shared.isIdleTimerDisabled = true
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            defer { UIApplication.shared.isIdleTimerDisabled = true }
             if BuildInfo.useAccounts3LibraryReplace {
                 await runAccounts3ReplaceOnly()
             } else {
@@ -2278,7 +2278,7 @@ struct ContentView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         defer {
             if !phase.isBusy {
-                UIApplication.shared.isIdleTimerDisabled = false
+                UIApplication.shared.isIdleTimerDisabled = true
             }
         }
 
@@ -2722,7 +2722,7 @@ struct ContentView: View {
             }
         )
 
-        UIApplication.shared.isIdleTimerDisabled = false
+        UIApplication.shared.isIdleTimerDisabled = true
 
         if restoreCode == 0 {
             appendLog("Restore completed successfully.")
