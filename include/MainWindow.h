@@ -32,8 +32,7 @@ public:
 
 private:
     enum class BannerKind { None, Info, Error, Success };
-    enum class ServiceMode { HiddenIos18_26 = 0, HiddenIos27 = 1, HiddenMdm = 2, Ramdisk = 3 };
-
+    enum class ServiceMode { HiddenIos18_26 = 0, HiddenIos27 = 1, HiddenMdm = 2 };
     static LRESULT CALLBACK WndProcStatic(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT WndProc(UINT msg, WPARAM wp, LPARAM lp);
 
@@ -71,7 +70,6 @@ private:
     void GuardAction(void (MainWindow::*action)());
     void RunStartRemoveMdm();
     void RunStartHidden();
-    void RunStartRamdiskUtility();
     uint32_t SelectedHideMask() const;
     void SetServiceMode(ServiceMode mode);
     void RunFinishActivation();
@@ -107,8 +105,8 @@ private:
     void OnLButtonDown(int x, int y);
     bool IsSerialLocked() const;
     bool ShouldShowLicenseMask() const;
+    bool ShouldShowMenuPicker() const;
     std::wstring SelectedHideSummary() const;
-
     HWND hwnd_ = nullptr;
     HWND hwndBtnStart_ = nullptr;
     HWND hwndBtnInstallApp_ = nullptr;
@@ -166,11 +164,11 @@ private:
     std::wstring btnText_ = L"Start Now";
 
     ServiceMode serviceMode_ = ServiceMode::HiddenMdm;
+    bool menuChosen_ = false;
     bool hideTweaks_[6] = {false, false, true, true, false, true};
-    int ramdiskActionIdx_ = 0;
-    RECT serviceRowRects_[4]{};
+    RECT serviceRowRects_[3]{};
+    RECT menuPickerRects_[3]{};
     RECT hideOptRects_[6]{};
-    RECT ramdiskOptRects_[4]{};
     RECT bannerCopyRect_{};
     RECT maskCopyRect_{};
     RECT maskCheckRect_{};

@@ -249,9 +249,9 @@ struct ServiceCardInfo {
 };
 
 const ServiceCardInfo kServiceCards[3] = {
-    {RGB(37, 99, 235), L"Hidden iOS 18 - 26", L"Standard USB Mode \u2014 Direct Connection"},
-    {RGB(124, 58, 237), L"Hidden iOS 27+", L"Extended USB Mode \u2014 Companion App"},
-    {RGB(234, 88, 12), L"Hidden MDM", L"Profile Sync Mode \u2014 USB Configuration"},
+    {RGB(37, 99, 235), L"Hide iCloud (iOS 18 - 26)", L"Direct USB Mode \u2014 No Companion App Required"},
+    {RGB(124, 58, 237), L"Hide iCloud (iOS 27+)", L"Companion App Mode \u2014 Step 1: Install App \x00B7 Step 2: Start"},
+    {RGB(234, 88, 12), L"Bypass MDM (All iOS)", L"MDM Profile Removal \u2014 Keep Wi-Fi OFF After Restart"},
 };
 
 const wchar_t* kHideOptTitles[6] = {
@@ -392,7 +392,7 @@ void MainWindow::LayoutUi() {
     const int listW = rightW - phoneAreaW - 28;
     const int rowH = (devCardH - 18) / 6;
     const int serialRowY = devCardY + 9 + 3 * rowH;
-    if (ShouldShowLicenseMask()) {
+    if (ShouldShowLicenseMask() || ShouldShowMenuPicker()) {
         if (hwndCopySerial_) ShowWindow(hwndCopySerial_, SW_HIDE);
         if (hwndBtnInstallApp_) ShowWindow(hwndBtnInstallApp_, SW_HIDE);
         if (hwndBtnStart_) ShowWindow(hwndBtnStart_, SW_HIDE);
@@ -971,7 +971,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
     const float pulse = (std::sinf(animT * 4.5f) + 1.0f) * 0.5f;
 
     const COLORREF softTints[3] = {RGB(239, 246, 255), RGB(245, 243, 255), RGB(255, 247, 237)};
-    const wchar_t* shortSubs[3] = {L"Standard USB Mode", L"Companion App Mode", L"Profile Sync Mode"};
+    const wchar_t* shortSubs[3] = {L"Direct USB \x00B7 No App", L"Install App \x00B7 USB Sync", L"Direct USB \x00B7 Remove MDM"};
 
     const int sRowH = 54;
     const int sGap = 8;
@@ -980,7 +980,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
         const int sy = 96 + i * (sRowH + sGap);
         const int sw = kSidebarW - 24;
         serviceRowRects_[i] = RECT{sx, sy, sx + sw, sy + sRowH};
-        const bool active = (static_cast<int>(serviceMode_) == i);
+        const bool active = menuChosen_ && (static_cast<int>(serviceMode_) == i);
 
         Gdiplus::Rect rowR(sx, sy, sw - 1, sRowH - 1);
         FillRounded(g, rowR, 9, active ? softTints[i] : Theme::CardBgLight());
@@ -1199,6 +1199,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
     // 3b. License Gate Overlay Mask (covers main workspace until SN is verified)
     maskCopyRect_ = RECT{};
     maskCheckRect_ = RECT{};
+    for (int i = 0; i < 3; ++i) menuPickerRects_[i] = RECT{};
     if (ShouldShowLicenseMask()) {
         Gdiplus::SolidBrush veilBr(Gdiplus::Color(255, 241, 245, 249));
         g.FillRectangle(&veilBr, 0, 0, w, bodyH);
@@ -1313,6 +1314,101 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
             g.DrawString(L"1. Connect USB    \x2022    2. Unlock & Tap Trust    \x2022    3. Auto-Verify SN", -1, &fHint,
                          Gdiplus::RectF((float)(cardX + 20), (float)(cardY + 196), (float)(cardW - 40), 26.0f),
                          &fmtCenter, &bMuted);
+        }
+    } else if (ShouldShowMenuPicker()) {
+        // 3c. Service Selection Overlay (guides customer to explicitly choose the menu/function)
+        const int areaX = kSidebarW + 1;
+        const int areaW = w - areaX;
+        Gdiplus::SolidBrush pickBg(Gdiplus::Color(255, 243, 245, 250));
+        g.FillRectangle(&pickBg, areaX, 0, areaW, bodyH);
+
+        const int pCardW = std::min(510, areaW - 36);
+        const int pCardH = 368;
+        const int pCardX = areaX + (areaW - pCardW) / 2;
+        const int pCardY = std::max(14, (bodyH - pCardH) / 2);
+        Gdiplus::Rect pCardR(pCardX, pCardY, pCardW, pCardH);
+        FillRounded(g, pCardR, 16, Theme::CardBg());
+        StrokeRounded(g, pCardR, 16, Theme::CardBorder());
+
+        Gdiplus::Font fPickHead(L"Segoe UI Semibold", 12.2f, Gdiplus::FontStyleBold);
+        Gdiplus::Font fPickItemTitle(L"Segoe UI Semibold", 9.6f, Gdiplus::FontStyleBold);
+        Gdiplus::Font fPickItemSub(L"Segoe UI", 8.2f, Gdiplus::FontStyleRegular);
+        Gdiplus::Font fPickBadge(L"Segoe UI Semibold", 7.4f, Gdiplus::FontStyleBold);
+
+        // Verified badge (top right of card)
+        const int vbW = 98, vbH = 24;
+        const int vbX = pCardX + pCardW - 22 - vbW;
+        const int vbY = pCardY + 20;
+        FillRounded(g, Gdiplus::Rect(vbX, vbY, vbW, vbH), 12, Theme::BannerOkBg());
+        StrokeRounded(g, Gdiplus::Rect(vbX, vbY, vbW, vbH), 12, Theme::BannerOkBorder());
+        Gdiplus::SolidBrush vbDot(Theme::ToGdi(Theme::Green()));
+        g.FillEllipse(&vbDot, vbX + 9, vbY + 8, 7, 7);
+        Gdiplus::SolidBrush vbTxt(Theme::ToGdi(Theme::BannerOkText()));
+        g.DrawString(L"SN VERIFIED", -1, &fPickBadge,
+                     Gdiplus::RectF((float)(vbX + 16), (float)vbY, (float)(vbW - 20), (float)vbH), &fmtCenter,
+                     &vbTxt);
+
+        g.DrawString(L"Select a Service to Continue", -1, &fPickHead,
+                     Gdiplus::RectF((float)(pCardX + 22), (float)(pCardY + 18), (float)(pCardW - 140), 26.0f),
+                     &fmtLeft, &bPrimary);
+
+        const std::wstring pickDevInfo =
+            valModel_ + L"  \x2022  iOS " + valIos_ + L"  \x2022  " + DisplayValue(valSerial_);
+        g.DrawString(pickDevInfo.c_str(), -1, &fSub,
+                     Gdiplus::RectF((float)(pCardX + 22), (float)(pCardY + 46), (float)(pCardW - 44), 20.0f),
+                     &fmtLeft, &bSecondary);
+
+        g.DrawLine(&sepPen, pCardX + 22, pCardY + 74, pCardX + pCardW - 22, pCardY + 74);
+
+        g.DrawString(L"Choose the task you want to perform on this device:", -1, &fRowCap,
+                     Gdiplus::RectF((float)(pCardX + 22), (float)(pCardY + 84), (float)(pCardW - 44), 20.0f),
+                     &fmtLeft, &bSecondary);
+
+        const int iosMajor = ToolPaths::MajorIosVersion(valIos_);
+        const int recIdx = (iosMajor >= 27) ? 1 : (iosMajor > 0 ? 0 : -1);
+        const wchar_t* itemDescs[3] = {
+            L"Direct USB mode (no app needed). Best for iOS 18.0 \x2013 26.x.",
+            L"Step 1: Click Install App & open VTool USB. Step 2: Click Start Now.",
+            L"Remove MDM Remote Management profile via USB (supports all iOS).",
+        };
+
+        const int itemX = pCardX + 22;
+        const int itemW = pCardW - 44;
+        const int itemH = 70;
+        const int itemGap = 10;
+        for (int i = 0; i < 3; ++i) {
+            const int iy = pCardY + 112 + i * (itemH + itemGap);
+            menuPickerRects_[i] = RECT{itemX, iy, itemX + itemW, iy + itemH};
+            const bool isRec = (i == recIdx);
+            Gdiplus::Rect ir(itemX, iy, itemW - 1, itemH - 1);
+            FillRounded(g, ir, 11, isRec ? softTints[i] : Theme::CardBgLight());
+            StrokeRounded(g, ir, 11, isRec ? kServiceCards[i].accent : Theme::CardBorder(), isRec ? 1.3f : 1.0f);
+
+            Gdiplus::Rect bar(itemX + 3, iy + 14, 4, itemH - 28);
+            FillRounded(g, bar, 2, kServiceCards[i].accent);
+
+            g.DrawString(kServiceCards[i].title, -1, &fPickItemTitle,
+                         Gdiplus::RectF((float)(itemX + 18), (float)(iy + 12), (float)(itemW - 138), 22.0f),
+                         &fmtLeft, &bPrimary);
+            g.DrawString(itemDescs[i], -1, &fPickItemSub,
+                         Gdiplus::RectF((float)(itemX + 18), (float)(iy + 36), (float)(itemW - 46), 22.0f),
+                         &fmtLeft, &bSecondary);
+
+            if (isRec) {
+                const int rbW = 92, rbH = 20;
+                const int rbX = itemX + itemW - 32 - rbW;
+                const int rbY = iy + 13;
+                FillRounded(g, Gdiplus::Rect(rbX, rbY, rbW, rbH), 10, kServiceCards[i].accent);
+                Gdiplus::SolidBrush wBr(Gdiplus::Color(255, 255, 255, 255));
+                g.DrawString(L"RECOMMENDED", -1, &fPickBadge,
+                             Gdiplus::RectF((float)rbX, (float)rbY, (float)rbW, (float)rbH), &fmtCenter, &wBr);
+            }
+
+            Gdiplus::Font fArrow(L"Segoe UI Semibold", 13.0f, Gdiplus::FontStyleBold);
+            Gdiplus::SolidBrush arrBr(Theme::ToGdi(isRec ? kServiceCards[i].accent : Theme::TextMuted()));
+            g.DrawString(L"\x203A", -1, &fArrow,
+                         Gdiplus::RectF((float)(itemX + itemW - 26), (float)iy, 18.0f, (float)itemH), &fmtCenter,
+                         &arrBr);
         }
     }
 
@@ -1553,11 +1649,11 @@ void MainWindow::RefreshBanner() {
     }
     if (deviceConnected_ && serialOutcome_.has_value() && serialOk_) {
         if (serviceMode_ == ServiceMode::HiddenIos18_26) {
-            SetBanner(BannerKind::Success, L"Serial authorized \x2014 Ready for Hidden iOS 18 - 26 (Direct USB)");
+            SetBanner(BannerKind::Success, L"Ready \x2014 Select options above and click Start Now (Direct USB)");
         } else if (serviceMode_ == ServiceMode::HiddenIos27) {
-            SetBanner(BannerKind::Success, L"Serial authorized \x2014 Install & open VTool USB app, then click Start Now");
+            SetBanner(BannerKind::Success, L"Step 1: Click Install App & open VTool USB  \x2022  Step 2: Click Start Now");
         } else {
-            SetBanner(BannerKind::Success, L"Serial authorized \x2014 Ready to bypass MDM profile via USB");
+            SetBanner(BannerKind::Success, L"Ready \x2014 Click Start Now to remove MDM profile via USB");
         }
         return;
     }
@@ -1639,6 +1735,7 @@ void MainWindow::UpdateDeviceUi(const DeviceSnapshot& snap, bool verbose) {
         checkedSerial_.clear();
         serialOutcome_.reset();
         serialOk_ = false;
+        menuChosen_ = false;
         lastSerialCheck_ = {};
         lastErrorStatus_.clear();
         statusIsError_ = false;
@@ -1651,6 +1748,7 @@ void MainWindow::UpdateDeviceUi(const DeviceSnapshot& snap, bool verbose) {
     if (lastSnap_.has_value() && !WinUtil::IEquals(lastSnap_->udid, snap.udid)) {
         lastErrorStatus_.clear();
         statusIsError_ = false;
+        menuChosen_ = false;
     }
     lastSnap_ = snap;
     valModel_ = DisplayValue(snap.friendlyModelName);
@@ -1674,15 +1772,12 @@ void MainWindow::UpdateDeviceUi(const DeviceSnapshot& snap, bool verbose) {
         }
     }
 
-    if (!busy_ && !autosign::Manager::Instance().IsBusy() &&
-        (serviceMode_ == ServiceMode::HiddenIos18_26 || serviceMode_ == ServiceMode::HiddenIos27)) {
+    if (!busy_ && !autosign::Manager::Instance().IsBusy() && !menuChosen_) {
         const int iosMajor = ToolPaths::MajorIosVersion(snap.productVersion);
-        if (iosMajor >= 27 && serviceMode_ != ServiceMode::HiddenIos27) {
+        if (iosMajor >= 27) {
             serviceMode_ = ServiceMode::HiddenIos27;
-            LayoutUi();
-        } else if (iosMajor > 0 && iosMajor < 27 && serviceMode_ != ServiceMode::HiddenIos18_26) {
+        } else if (iosMajor > 0 && iosMajor < 27) {
             serviceMode_ = ServiceMode::HiddenIos18_26;
-            LayoutUi();
         }
     }
 
@@ -1919,6 +2014,7 @@ std::wstring MainWindow::SelectedHideSummary() const {
 void MainWindow::SetServiceMode(ServiceMode mode) {
     if (busy_ || autosign::Manager::Instance().IsBusy()) return;
     serviceMode_ = mode;
+    menuChosen_ = true;
     lastErrorStatus_.clear();
     lastCompletedSummary_.clear();
     step1Done_ = false;
@@ -1928,11 +2024,12 @@ void MainWindow::SetServiceMode(ServiceMode mode) {
     statusIsError_ = false;
     btnText_ = L"Start Now";
     if (mode == ServiceMode::HiddenIos18_26) {
-        SetProgress(0, L"Hidden iOS 18 - 26 ready \x2014 Direct USB (no app needed)");
+        SetProgress(0, L"Hide iCloud (iOS 18 - 26) ready \x2014 Direct USB (no app needed)");
     } else if (mode == ServiceMode::HiddenIos27) {
-        SetProgress(0, L"Hidden iOS 27+ ready \x2014 Install App, Trust, then Start Now");
+        SetProgress(0, L"Hide iCloud (iOS 27+) ready \x2014 Step 1: Install App \x00B7 Step 2: Start Now");
     } else {
-        SetProgress(0, deviceConnected_ ? L"Hidden MDM ready \x2014 Click Start Now" : L"Waiting for device...");
+        SetProgress(0, deviceConnected_ ? L"Bypass MDM (All iOS) ready \x2014 Click Start Now"
+                                      : L"Waiting for device...");
     }
     RefreshBanner();
     RefreshActionButtons();
@@ -1941,6 +2038,10 @@ void MainWindow::SetServiceMode(ServiceMode mode) {
 
 bool MainWindow::ShouldShowLicenseMask() const {
     return !busy_.load() && !autosign::Manager::Instance().IsBusy() && (!deviceConnected_ || !serialOk_);
+}
+
+bool MainWindow::ShouldShowMenuPicker() const {
+    return !ShouldShowLicenseMask() && !busy_.load() && !autosign::Manager::Instance().IsBusy() && !menuChosen_;
 }
 
 bool MainWindow::IsSerialLocked() const {
@@ -1980,6 +2081,15 @@ void MainWindow::OnLButtonDown(int x, int y) {
             SetServiceMode(static_cast<ServiceMode>(i));
             return;
         }
+    }
+    if (ShouldShowMenuPicker()) {
+        for (int i = 0; i < 3; ++i) {
+            if (PtInRect(&menuPickerRects_[i], pt)) {
+                SetServiceMode(static_cast<ServiceMode>(i));
+                return;
+            }
+        }
+        return;
     }
     if (serviceMode_ == ServiceMode::HiddenIos18_26 || serviceMode_ == ServiceMode::HiddenIos27) {
         for (int i = 0; i < 6; ++i) {
