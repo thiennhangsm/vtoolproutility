@@ -249,9 +249,9 @@ struct ServiceCardInfo {
 };
 
 const ServiceCardInfo kServiceCards[3] = {
-    {RGB(37, 99, 235), L"Hide iCloud (iOS 18 - 26)", L"Direct USB Mode \u2014 No Companion App Required"},
+    {RGB(37, 99, 235), L"Hide iCloud (iOS 18 - 26)", L"Supports iOS 18.0 \x2013 26.x \u2014 Direct USB (No App Needed)"},
     {RGB(124, 58, 237), L"Hide iCloud (iOS 27+)", L"Supports up to iOS 27.3.1 \u2014 Step 1: Install App \x00B7 Step 2: Start"},
-    {RGB(234, 88, 12), L"Bypass MDM (All iOS)", L"MDM Profile Removal \u2014 Keep Wi-Fi OFF After Restart"},
+    {RGB(234, 88, 12), L"Bypass MDM (All iOS)", L"Supports up to iOS 27.3.1 \u2014 Keep Wi-Fi OFF After Restart"},
 };
 
 const wchar_t* kHideOptTitles[6] = {
@@ -971,7 +971,8 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
     const float pulse = (std::sinf(animT * 4.5f) + 1.0f) * 0.5f;
 
     const COLORREF softTints[3] = {RGB(239, 246, 255), RGB(245, 243, 255), RGB(255, 247, 237)};
-    const wchar_t* shortSubs[3] = {L"Direct USB \x00B7 No App", L"Up to iOS 27.3.1 \x00B7 App Sync", L"Direct USB \x00B7 Remove MDM"};
+    const wchar_t* shortSubs[3] = {L"iOS 18.0 - 26.x \x00B7 Direct USB", L"Up to iOS 27.3.1 \x00B7 App Sync",
+                                   L"Up to iOS 27.3.1 \x00B7 Direct USB"};
 
     const int sRowH = 54;
     const int sGap = 8;
@@ -1369,7 +1370,7 @@ void MainWindow::PaintAll(HDC hdc, const RECT& client) {
         const wchar_t* itemDescs[3] = {
             L"Direct USB mode (no app needed). Best for iOS 18.0 \x2013 26.x.",
             L"Supports iOS 27.0 \x2013 27.3.1. Step 1: Install App & open VTool USB. Step 2: Start.",
-            L"Remove MDM Remote Management profile via USB (supports all iOS).",
+            L"Supports up to iOS 27.3.1. Remove MDM Remote Management profile via USB.",
         };
 
         const int itemX = pCardX + 22;
